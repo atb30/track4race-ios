@@ -883,7 +883,7 @@ export default function Navigation() {
     try {
       const [teamsData, traccarResponse] = await Promise.all([
         Team.list(),
-        getTraccarData()
+        getTraccarData({ route_id: activeTrack?.id })
       ]);
 
       setTeams(teamsData);
@@ -919,7 +919,7 @@ export default function Navigation() {
       }
       setRunners([]);
     }
-  }, [user]);
+  }, [user, activeTrack?.id]);
 
   // MODIFIED: Weather data (Wind & Rain) is now fetched together
   const fetchWeatherData = useCallback(async () => {
@@ -2756,6 +2756,11 @@ export default function Navigation() {
                         <span className="text-xs text-slate-500 ml-1">
                           km
                         </span>
+                        <div className="text-[10px] text-slate-500 whitespace-nowrap">
+                          {runner.power_watts != null && <>⚡ {Math.round(runner.power_watts)} W&nbsp;</>}
+                          {runner.heart_rate_bpm != null && <>❤️ {Math.round(runner.heart_rate_bpm)} bpm&nbsp;</>}
+                          {runner.cadence_rpm != null && <>🔄 {Math.round(runner.cadence_rpm)} rpm</>}
+                        </div>
                       </div>
                       <span className="sr-only">{language === 'en' ? 'Last position' : 'Última posición'} {runner.last_update ? new Date(runner.last_update).toLocaleTimeString(language === 'en' ? 'en-GB' : 'es-ES', { hour: '2-digit', minute: '2-digit', second: '2-digit', hour12: false }) : (language === 'en' ? 'Unknown' : 'Desconocida')}</span>
                     </div>

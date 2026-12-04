@@ -65,6 +65,13 @@ function RunnerList({ runners, onSelectRunner, selectedRunnerId, en }) {
                       <span className="text-slate-600">⛰️ {Math.round(runner.elevation)}m</span>
                       {runner.battery_level !== null && <span className={`font-medium ${getBatteryColor(runner.battery_level)}`}>{getBatteryIcon(runner.battery_level)} {runner.battery_level}%</span>}
                     </div>
+                    {(runner.power_watts != null || runner.heart_rate_bpm != null || runner.cadence_rpm != null) && (
+                      <div className="flex flex-wrap gap-2 text-xs text-slate-600">
+                        {runner.power_watts != null && <span>⚡ {Math.round(runner.power_watts)} W</span>}
+                        {runner.heart_rate_bpm != null && <span>❤️ {Math.round(runner.heart_rate_bpm)} bpm</span>}
+                        {runner.cadence_rpm != null && <span>🔄 {Math.round(runner.cadence_rpm)} rpm</span>}
+                      </div>
+                    )}
                     <div className={`text-xs font-medium ${statusColor}`}>{statusText}</div>
                   </div>
                 </div>

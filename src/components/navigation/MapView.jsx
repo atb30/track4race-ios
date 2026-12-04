@@ -1299,6 +1299,9 @@ export default function MapView({
                     )}
                     {en ? 'Speed' : 'Velocidad'}: {runner.speed?.toFixed(0) || 0} km/h<br />
                     {en ? 'Elevation' : 'Elevación'}: {runner.elevation?.toFixed(0) || 0}m<br />
+                    {runner.power_watts != null && <>⚡ {en ? 'Power' : 'Potencia'}: {Math.round(runner.power_watts)} W<br /></>}
+                    {runner.heart_rate_bpm != null && <>❤️ {en ? 'Heart rate' : 'Pulso'}: {Math.round(runner.heart_rate_bpm)} bpm<br /></>}
+                    {runner.cadence_rpm != null && <>🔄 {en ? 'Cadence' : 'Cadencia'}: {Math.round(runner.cadence_rpm)} rpm<br /></>}
                     🕒 {en ? 'Last position' : 'Última posición'}: {runner.last_update ? new Date(runner.last_update).toLocaleTimeString(en ? 'en-GB' : 'es-ES', { hour: '2-digit', minute: '2-digit', second: '2-digit', hour12: false }) : (en ? 'Unknown' : 'Desconocida')}<br />
                     {runner.battery_level !== null && runner.battery_level !== undefined && (
                       <>🔋 {en ? 'Battery' : 'Batería'}: {runner.battery_level}%<br /></>
@@ -1332,6 +1335,9 @@ export default function MapView({
                       <br />👤 {selectedPoint.runner.user_name}
                       <br />🏎️ {Math.round(selectedPoint.runner.speed)} km/h
                       <br />⛰️ {Math.round(selectedPoint.runner.elevation)}m
+                      {selectedPoint.runner.power_watts != null && <><br />⚡ {en ? 'Power' : 'Potencia'}: {Math.round(selectedPoint.runner.power_watts)} W</>}
+                      {selectedPoint.runner.heart_rate_bpm != null && <><br />❤️ {en ? 'Heart rate' : 'Pulso'}: {Math.round(selectedPoint.runner.heart_rate_bpm)} bpm</>}
+                      {selectedPoint.runner.cadence_rpm != null && <><br />🔄 {en ? 'Cadence' : 'Cadencia'}: {Math.round(selectedPoint.runner.cadence_rpm)} rpm</>}
                       <br />🕒 {en ? 'Last position' : 'Última posición'}: {selectedPoint.runner.last_update ? new Date(selectedPoint.runner.last_update).toLocaleTimeString(en ? 'en-GB' : 'es-ES', { hour: '2-digit', minute: '2-digit', second: '2-digit', hour12: false }) : (en ? 'Unknown' : 'Desconocida')}
                     </>
                   )}

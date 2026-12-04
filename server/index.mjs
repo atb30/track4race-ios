@@ -122,6 +122,13 @@ function sendRangeFile(req, res, file) {
 }
 function body(req) { return new Promise((resolve, reject) => { let raw = ''; req.on('data', (c) => raw += c); req.on('end', () => { try { resolve(raw ? JSON.parse(raw) : {}); } catch { reject(new Error('JSON inválido')); } }); }); }
 function assertAdmin(user) { if (user.role !== 'admin') throw Object.assign(new Error('Solo administradores'), { status: 403 }); }
+function telemetryNumber(attributes, keys) {
+  for (const key of keys) {
+    const value = Number(attributes?.[key]);
+    if (Number.isFinite(value)) return value;
+  }
+  return null;
+}
 
 async function entityApi(req, res, user, entity, action) {
   if (!entities.includes(entity)) return json(res, 404, { error: 'Entidad desconocida' });
@@ -157,6 +164,7 @@ async function entityApi(req, res, user, entity, action) {
 
 async function functionsApi(req, res, user, name) {
   if (name === 'getTraccarData') {
+    const input = await body(req);
     const traccarUrl = process.env.TRACCAR_URL;
     const traccarUser = process.env.TRACCAR_USER;
     const traccarPassword = process.env.TRACCAR_PASSWORD;
@@ -188,15 +196,30 @@ async function functionsApi(req, res, user, name) {
       const runner = runnerById.get(appDevice.runner_id);
       const team = teamById.get(appDevice.team_id || runner?.team_id);
       const lastUpdate = position.fixTime || position.deviceTime || position.serverTime;
+      const attributes = position.attributes || {};
       return {
         id: appDevice.id, user_name: runner?.name, device_name: traccarDevice.name,
         latitude: position.latitude, longitude: position.longitude,
         speed: Number(position.speed || 0) * 1.852, elevation: position.altitude,
         last_update: lastUpdate, team_id: team?.id || 'unassigned', team_name: team?.name || 'Sin Equipo',
         color: appDevice.color || team?.color || '#3b82f6', device_imei: traccarDevice.uniqueId,
+        power_watts: telemetryNumber(attributes, ['power', 'powerWatts', 'watts']),
+        heart_rate_bpm: telemetryNumber(attributes, ['heartRate', 'heart_rate', 'pulse', 'bpm']),
+        cadence_rpm: telemetryNumber(attributes, ['cadence', 'cadenceRpm', 'rpm']),
         is_online: traccarDevice.status === 'online', has_fresh_position: lastUpdate ? (Date.now() - Date.parse(lastUpdate) < 10 * 60 * 1000) : false,
       };
     }).filter(Boolean);
+    if (input.route_id && data.length) {
+      const day = new Date().toISOString().slice(0, 10);
+      const dbHistory = readDb();
+      const history = dbHistory.RunnerLocation || (dbHistory.RunnerLocation = []);
+      const now = new Date().toISOString();
+      for (const sample of data) {
+        const duplicate = history.some((item) => item.route_id === input.route_id && item.runner_id === sample.id && item.recorded_at === sample.last_update);
+        if (!duplicate) history.push({ id: crypto.randomUUID(), runner_id: sample.id, route_id: input.route_id, day, recorded_at: sample.last_update || now, latitude: sample.latitude, longitude: sample.longitude, power_watts: sample.power_watts, heart_rate_bpm: sample.heart_rate_bpm, cadence_rpm: sample.cadence_rpm, speed: sample.speed, elevation: sample.elevation, created_date: now });
+      }
+      writeDb(dbHistory);
+    }
     // Keep the Base44-compatible envelope expected by the iOS/web clients:
     // getTraccarData() returns response.data.data for the runner list.
     return json(res, 200, { data: { data, summary: { total_traccar_devices: traccarDevices.length, matched_app_devices: data.length, onlineDevices: data.filter((item) => item.is_online).length } } });

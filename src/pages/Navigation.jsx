@@ -440,9 +440,12 @@ export default function Navigation() {
   const [lastLocationUpdate, setLastLocationUpdate] = useState(null);
   const [mapOrientation, setMapOrientation] = useState('north-up'); // 'north-up', 'heading-up', 'manual'
   const [followMode, setFollowMode] = useState(false); // CHANGED: Start with follow mode disabled
+  const [trackedRunnerId, setTrackedRunnerId] = useState(null);
   const [mapType, setMapType] = useState('google'); // 'google', 'satellite', 'hybrid', 'terrain', 'street'
   const [mapInstance, setMapInstance] = useState(null); // New state for map instance
   const [manualRotation, setManualRotation] = useState(0); // New state for manual rotation angle
+  const trackedRunner = runnersOnTrack.find((runner) => runner.id === trackedRunnerId) || null;
+  const mapPosition = trackedRunner ? { lat: trackedRunner.latitude, lng: trackedRunner.longitude } : currentPosition;
 
   // Prepara las instrucciones al cargar el track y las deja disponibles sin cobertura.
   useEffect(() => {
@@ -2599,7 +2602,7 @@ export default function Navigation() {
           >
             <MapView
               gpxTrack={activeTrack}
-              currentPosition={currentPosition}
+              currentPosition={mapPosition}
               pois={showPois ? pois.filter((p) => !p.gpx_track_id || p.gpx_track_id === activeTrack?.id) : []}
               poiTypes={poiTypes}
               selectedPoint={selectedPoint}
@@ -2607,8 +2610,8 @@ export default function Navigation() {
               showRouteArrows={showRouteArrows}
               runners={showRunners ? runners : []}
               mapOrientation={mapOrientation}
-              followUser={followMode}
-              onMapInteraction={() => setFollowMode(false)}
+              followUser={followMode || Boolean(trackedRunner)}
+              onMapInteraction={() => { setFollowMode(false); setTrackedRunnerId(null); }}
               mapType={mapType}
               onMapReady={handleMapReady}
               key={activeTrack.id}
@@ -2738,7 +2741,7 @@ export default function Navigation() {
               ) : (
                 <div className={`divide-y divide-slate-200 ${runnersOnTrack.length > 6 ? 'max-h-[220px] overflow-y-auto overscroll-contain' : ''}`}>
                   <NavigationPages items={runnersOnTrack} renderItem={(runner) => (
-                    <div key={`runner-${runner.id}`} onClick={() => setSelectedPoint({ lat: runner.latitude, lng: runner.longitude, runner })} className="flex items-center justify-between py-1 sm:py-2 px-1 sm:px-2 md:px-3 gap-1 sm:gap-2 cursor-pointer hover:bg-slate-100">
+                    <div key={`runner-${runner.id}`} onClick={() => setSelectedPoint({ lat: runner.latitude, lng: runner.longitude, runner })} className={`flex items-center justify-between py-1 sm:py-2 px-1 sm:px-2 md:px-3 gap-1 sm:gap-2 cursor-pointer hover:bg-slate-100 ${trackedRunnerId === runner.id ? 'bg-blue-50' : ''}`}>
                       <div className="flex items-center gap-1 sm:gap-2 min-w-0">
                         <div 
                           className="w-2 h-2 sm:w-3 sm:h-3 rounded-full flex-shrink-0" 
@@ -2750,6 +2753,9 @@ export default function Navigation() {
                         </span>
                       </div>
                       <div className="text-right flex-shrink-0">
+                        <div className={`text-[10px] font-semibold ${runner.position_age_seconds == null ? 'text-slate-400' : runner.position_age_seconds < 20 ? 'text-green-600' : runner.position_age_seconds < 60 ? 'text-amber-600' : 'text-slate-500'}`}>
+                          {runner.position_age_seconds == null ? (language === 'en' ? 'No signal' : 'Sin señal') : runner.position_age_seconds < 20 ? (language === 'en' ? 'Live' : 'En directo') : `${Math.round(runner.position_age_seconds / 60)}${language === 'en' ? 'm ago' : 'm'}`}
+                        </div>
                         <span className="text-xs sm:text-sm font-bold text-slate-800">
                           {(runner.distanceToFinish / 1000).toFixed(1)}
                         </span>
@@ -2761,6 +2767,9 @@ export default function Navigation() {
                           {runner.heart_rate_bpm != null && <>❤️ {Math.round(runner.heart_rate_bpm)} bpm&nbsp;</>}
                           {runner.cadence_rpm != null && <>🔄 {Math.round(runner.cadence_rpm)} rpm</>}
                         </div>
+                        <button type="button" className="text-[10px] text-blue-600 hover:underline" onClick={(event) => { event.stopPropagation(); setTrackedRunnerId(trackedRunnerId === runner.id ? null : runner.id); }}>
+                          {trackedRunnerId === runner.id ? (language === 'en' ? 'Stop' : 'Parar') : (language === 'en' ? 'Follow' : 'Seguir')}
+                        </button>
                       </div>
                       <span className="sr-only">{language === 'en' ? 'Last position' : 'Última posición'} {runner.last_update ? new Date(runner.last_update).toLocaleTimeString(language === 'en' ? 'en-GB' : 'es-ES', { hour: '2-digit', minute: '2-digit', second: '2-digit', hour12: false }) : (language === 'en' ? 'Unknown' : 'Desconocida')}</span>
                     </div>

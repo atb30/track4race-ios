@@ -206,7 +206,9 @@ async function functionsApi(req, res, user, name) {
         power_watts: telemetryNumber(attributes, ['power', 'powerWatts', 'watts']),
         heart_rate_bpm: telemetryNumber(attributes, ['heartRate', 'heart_rate', 'pulse', 'bpm']),
         cadence_rpm: telemetryNumber(attributes, ['cadence', 'cadenceRpm', 'rpm']),
-        is_online: traccarDevice.status === 'online', has_fresh_position: lastUpdate ? (Date.now() - Date.parse(lastUpdate) < 10 * 60 * 1000) : false,
+        is_online: traccarDevice.status === 'online',
+        position_age_seconds: lastUpdate ? Math.max(0, Math.round((Date.now() - Date.parse(lastUpdate)) / 1000)) : null,
+        has_fresh_position: lastUpdate ? (Date.now() - Date.parse(lastUpdate) < 10 * 60 * 1000) : false,
       };
     }).filter(Boolean);
     if (input.route_id && data.length) {

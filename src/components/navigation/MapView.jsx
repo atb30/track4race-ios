@@ -659,6 +659,7 @@ export default function MapView({
   showWindArrows = false, 
   showPois = true,
   showRainRadar = false,
+  showDistanceCircles = true,
   onStreetViewOpen,
   onMapViewChange = () => {}
 }) {
@@ -670,6 +671,19 @@ export default function MapView({
   const rainRadarTimerRef = useRef(null); // Unused, but kept for consistency if it was intended for other radar types
   const [rainRadarError, setRainRadarError] = useState(null);
   const [highlightSegment, setHighlightSegment] = useState([]);
+  const distanceCirclesRef = useRef([]);
+
+  useEffect(() => {
+    if (!map || !showDistanceCircles) return undefined;
+    distanceCirclesRef.current.forEach((circle) => circle.remove());
+    distanceCirclesRef.current = [];
+    if (!currentPosition?.lat || !currentPosition?.lng) return undefined;
+    [2, 5, 10, 25].forEach((radiusKm) => {
+      const circle = L.circle([currentPosition.lat, currentPosition.lng], { radius: radiusKm * 1000, color: '#2563eb', weight: 1, opacity: 0.22, fill: false, interactive: false }).addTo(map);
+      distanceCirclesRef.current.push(circle);
+    });
+    return () => { distanceCirclesRef.current.forEach((circle) => circle.remove()); distanceCirclesRef.current = []; };
+  }, [map, currentPosition?.lat, currentPosition?.lng, showDistanceCircles]);
 
   const mapLayers = {
     google: {

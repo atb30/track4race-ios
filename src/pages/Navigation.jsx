@@ -444,8 +444,30 @@ export default function Navigation() {
   const [mapType, setMapType] = useState('google'); // 'google', 'satellite', 'hybrid', 'terrain', 'street'
   const [mapInstance, setMapInstance] = useState(null); // New state for map instance
   const [manualRotation, setManualRotation] = useState(0); // New state for manual rotation angle
+  const [isNetworkOnline, setIsNetworkOnline] = useState(() => typeof navigator === 'undefined' ? true : navigator.onLine);
+  const announcedPoiIds = useRef(new Set());
   const trackedRunner = runnersOnTrack.find((runner) => runner.id === trackedRunnerId) || null;
   const mapPosition = trackedRunner ? { lat: trackedRunner.latitude, lng: trackedRunner.longitude } : currentPosition;
+
+  useEffect(() => {
+    const online = () => setIsNetworkOnline(true); const offline = () => setIsNetworkOnline(false);
+    window.addEventListener('online', online); window.addEventListener('offline', offline);
+    return () => { window.removeEventListener('online', online); window.removeEventListener('offline', offline); };
+  }, []);
+
+  useEffect(() => {
+    // Audible warning for the next POIs. Browsers/iOS only allow audio after
+    // the user has interacted with the app, so failures are intentionally ignored.
+    const next = nearbyPois.find((poi) => Number(poi.remainingDistanceKm) >= 0 && Number(poi.remainingDistanceKm) <= 3);
+    if (!next || announcedPoiIds.current.has(next.id)) return;
+    announcedPoiIds.current.add(next.id);
+    try {
+      const AudioContextClass = window.AudioContext || window.webkitAudioContext;
+      if (!AudioContextClass) return;
+      const context = new AudioContextClass(); const oscillator = context.createOscillator(); const gain = context.createGain();
+      oscillator.frequency.value = 880; gain.gain.value = 0.06; oscillator.connect(gain); gain.connect(context.destination); oscillator.start(); oscillator.stop(context.currentTime + 0.18);
+    } catch { /* audio is optional */ }
+  }, [nearbyPois]);
 
   // Prepara las instrucciones al cargar el track y las deja disponibles sin cobertura.
   useEffect(() => {
@@ -2729,9 +2751,12 @@ export default function Navigation() {
             {/* Runners on Track Section - RESPONSIVE TEXT */}
             <div className="border-b border-slate-800">
               <div className="bg-slate-100 p-1 sm:p-2 border-b border-slate-800">
-                 <h3 className="text-xs text-slate-500 uppercase font-semibold tracking-wider flex items-center gap-2">
+                 <h3 className="text-xs text-slate-500 uppercase font-semibold tracking-wider flex items-center justify-between gap-2">
+                  <span className="flex items-center gap-2">
                   <ChevronRight className="w-3 h-3 sm:w-4 sm:h-4"/>
                   {language === 'en' ? 'Runners on Route' : 'Corredores en Ruta'}
+                  </span>
+                  <span className={isNetworkOnline ? 'text-green-600 text-[10px]' : 'text-red-600 text-[10px]'}>{isNetworkOnline ? '● online' : '● offline'}</span>
                 </h3>
               </div>
               {runnersOnTrack.length === 0 ? (
@@ -2795,9 +2820,11 @@ export default function Navigation() {
                   <NavigationPages items={nearbyPois} renderItem={(poi) => {
                     const poiType = getPoiType(poi.poi_type_id);
                     const distanceData = formatDistanceToPoiData(poi.remainingDistanceKm);
+                    const poiDistance = Number(poi.remainingDistanceKm);
+                    const poiStatusClass = poiDistance < 0 ? 'bg-slate-200 text-slate-500' : poiDistance < 2 ? 'bg-red-100 text-red-700' : poiDistance <= 5 ? 'bg-orange-100 text-orange-700' : 'bg-white text-slate-700';
                     
                     return (
-                      <div key={`poi-${poi.id}-${positionUpdateCount}`} className="flex items-center justify-between py-1 sm:py-2 px-1 sm:px-2 md:p-3 lg:p-3 gap-1 sm:gap-4 lg:gap-4">
+                      <div key={`poi-${poi.id}-${positionUpdateCount}`} className={`flex items-center justify-between py-1 sm:py-2 px-1 sm:px-2 md:p-3 lg:p-3 gap-1 sm:gap-4 lg:gap-4 ${poiStatusClass}`}>
                         <div className="flex items-center gap-1 sm:gap-3 lg:gap-3 flex-shrink-0">
                           <div className="w-6 h-6 sm:w-8 sm:h-8 md:w-12 md:h-12 lg:w-10 lg:h-10 flex-shrink-0">
                             <PoiIcon type={poiType} className="w-full h-full" />

@@ -28,6 +28,8 @@ const TURN_BY_TYPE = {
   24: { type: 'slight', direction: 'left' },
 };
 
+import { relativeTurnFromBearings } from './roundaboutIcon.mjs';
+
 export const ROUNDABOUT_ENTER = 26;
 
 export function decodePolyline6(encoded) {
@@ -105,8 +107,15 @@ export function buildValhallaManeuvers(response, waypoints) {
   let lastDistance = 0;
   for (const leg of legs) {
     const shape = legShape(leg);
-    for (const maneuver of leg.maneuvers || []) {
-      const turnType = valhallaTurnType(maneuver);
+    const legManeuvers = leg.maneuvers || [];
+    for (const [index, maneuver] of legManeuvers.entries()) {
+      let turnType = valhallaTurnType(maneuver);
+      if (turnType?.type === 'roundabout') {
+        // Ángulo real de la salida: rumbo al entrar frente al rumbo al salir.
+        const exitManeuver = legManeuvers.slice(index + 1).find((m) => Number(m.type) === 27);
+        const relativeTurn = relativeTurnFromBearings(maneuver.bearing_before, exitManeuver?.bearing_after);
+        if (relativeTurn !== null) turnType = { ...turnType, relativeTurn };
+      }
       const point = shape[Number(maneuver.begin_shape_index) || 0];
       if (turnType && point) {
         const expected = routeDistance * scale;

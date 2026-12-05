@@ -2,6 +2,7 @@ import React, { useEffect, useMemo, useRef, useState } from "react";
 import { motion, AnimatePresence } from "framer-motion";
 import { Navigation as NavIcon, ArrowUp, ArrowUpRight, ArrowUpLeft, CornerUpRight, CornerUpLeft, Flag } from "lucide-react";
 import { buildValhallaManeuvers } from './valhallaManeuvers.mjs';
+import { roundaboutIconGeometry } from './roundaboutIcon.mjs';
 import { compensateNavigationDistance, formatNavigationDistance, maneuverPhase, roundaboutExitFromSweep, turnAction } from './navigationInstructions.mjs';
 
 const calculateBearing = (lat1, lon1, lat2, lon2) => {
@@ -49,18 +50,38 @@ const getTurnIcon = (turnType) => {
   return ArrowUp;
 };
 
-function RoundaboutIcon({ exit, className = "w-12 h-12" }) {
-  const rotation = { 1: 70, 2: 0, 3: -70, 4: 180 }[exit] ?? 0;
+// Icono de rotonda estilo navegador: entras por abajo, el recorrido por dentro
+// de la rotonda va en blanco, las salidas que dejas atrás en tono suave y tu
+// salida con flecha, en su ángulo real cuando Valhalla lo da.
+function RoundaboutIcon({ exit, relativeTurn = null, compact = false, className = "w-12 h-12" }) {
+  const { exitAngle, passedAngles } = roundaboutIconGeometry(exit, relativeTurn);
+  const cx = 32, cy = 30, r = 12;
+  const pt = (angle, radius) => [cx + radius * Math.cos(angle * Math.PI / 180), cy + radius * Math.sin(angle * Math.PI / 180)];
+  const [sx, sy] = pt(90, r);
+  const [ex, ey] = pt(exitAngle, r);
+  const largeArc = 90 - exitAngle > 180 ? 1 : 0;
+  const [tx, ty] = pt(exitAngle, r + 11);
+  const [hx, hy] = pt(exitAngle, r + 17);
+  const rad = exitAngle * Math.PI / 180;
+  const px = -Math.sin(rad) * 6, py = Math.cos(rad) * 6;
+  const stroke = compact ? 5 : 5.5;
   return (
     <div className={`relative ${className}`} aria-label={`Rotonda, ${exit}.ª salida`}>
-      <svg viewBox="0 0 64 64" className="w-full h-full" fill="none" stroke="currentColor" strokeWidth="5" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-        <path d="M32 57V43" />
-        <path d="M32 43a15 15 0 1 1 12-6" />
-        <path d="M44 37l8-1-2 8" />
-        <path d="M32 21V8" transform={`rotate(${rotation} 32 32)`} />
-        <path d="M27 13l5-5 5 5" transform={`rotate(${rotation} 32 32)`} />
+      <svg viewBox="0 0 64 64" className="w-full h-full" fill="none" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+        <circle cx={cx} cy={cy} r={r} stroke="currentColor" strokeOpacity="0.35" strokeWidth={stroke} />
+        {passedAngles.map((angle) => {
+          const [x1, y1] = pt(angle, r);
+          const [x2, y2] = pt(angle, r + 9);
+          return <line key={angle} x1={x1} y1={y1} x2={x2} y2={y2} stroke="currentColor" strokeOpacity="0.35" strokeWidth={stroke} />;
+        })}
+        <line x1={cx} y1="62" x2={sx} y2={sy} stroke="currentColor" strokeWidth={stroke + 0.5} />
+        <path d={`M${sx} ${sy} A${r} ${r} 0 ${largeArc} 0 ${ex} ${ey}`} stroke="currentColor" strokeWidth={stroke + 0.5} />
+        <line x1={ex} y1={ey} x2={tx} y2={ty} stroke="currentColor" strokeWidth={stroke + 0.5} />
+        <polygon points={`${hx},${hy} ${tx + px},${ty + py} ${tx - px},${ty - py}`} fill="currentColor" />
       </svg>
-      <span className="absolute right-0 top-0 min-w-5 h-5 px-1 rounded-full bg-white text-blue-700 text-xs font-black flex items-center justify-center">{exit}</span>
+      {!compact && (
+        <span className="absolute -right-1 -top-1 min-w-5 h-5 px-1 rounded-full bg-white text-blue-700 text-xs font-black flex items-center justify-center">{exit}</span>
+      )}
     </div>
   );
 }
@@ -348,7 +369,7 @@ export default function TurnByTurnNavigator({ gpxTrack, currentPosition, current
         {/* Turn icon */}
         <div className={`w-16 h-16 sm:w-20 sm:h-20 rounded-2xl ${isNow ? "bg-white/20" : "bg-blue-600"} flex items-center justify-center flex-shrink-0`}>
           {nextManeuver.turnType.type === 'roundabout'
-            ? <RoundaboutIcon exit={nextManeuver.turnType.exit} className="w-12 h-12 sm:w-14 sm:h-14" />
+            ? <RoundaboutIcon exit={nextManeuver.turnType.exit} relativeTurn={nextManeuver.turnType.relativeTurn} className="w-12 h-12 sm:w-14 sm:h-14" />
             : <TurnIcon className="w-10 h-10 sm:w-12 sm:h-12" aria-hidden="true" />}
         </div>
 
@@ -367,7 +388,7 @@ export default function TurnByTurnNavigator({ gpxTrack, currentPosition, current
           {(() => {
             const NextIcon = getTurnIcon(followingManeuver.turnType);
             return followingManeuver.turnType.type === 'roundabout'
-              ? <RoundaboutIcon exit={followingManeuver.turnType.exit} className="w-6 h-6 flex-shrink-0" />
+              ? <RoundaboutIcon exit={followingManeuver.turnType.exit} relativeTurn={followingManeuver.turnType.relativeTurn} compact className="w-7 h-7 flex-shrink-0" />
               : <NextIcon className="w-4 h-4 flex-shrink-0" />;
           })()}
           <span className="text-xs sm:text-sm text-white truncate">{turnAction(followingManeuver.turnType, language)}</span>

@@ -120,6 +120,39 @@ function sendRangeFile(req, res, file) {
   res.writeHead(206, { 'Content-Type': 'application/vnd.pmtiles', 'Content-Length': end - start + 1, 'Content-Range': `bytes ${start}-${end}/${stat.size}`, 'Accept-Ranges': 'bytes', 'Cache-Control': 'public, max-age=86400' });
   return fs.createReadStream(file, { start, end }).pipe(res);
 }
+// --- Utilidades de traza para Valhalla ---------------------------------------
+function metersBetween(a, b) {
+  const toRad = (v) => v * Math.PI / 180;
+  const dLat = toRad(b.lat - a.lat), dLon = toRad(b.lon - a.lon);
+  const h = Math.sin(dLat / 2) ** 2 + Math.cos(toRad(a.lat)) * Math.cos(toRad(b.lat)) * Math.sin(dLon / 2) ** 2;
+  return 6371000 * 2 * Math.atan2(Math.sqrt(h), Math.sqrt(1 - h));
+}
+// Quita puntos duplicados o demasiado juntos (ruido) sin perder la forma.
+function resampleShape(points, minGapMeters) {
+  const out = [points[0]];
+  for (let i = 1; i < points.length - 1; i++) {
+    if (metersBetween(out[out.length - 1], points[i]) >= minGapMeters) out.push(points[i]);
+  }
+  out.push(points[points.length - 1]);
+  return out;
+}
+// Valhalla limita la longitud de cada traza (200 km y 16000 puntos por defecto):
+// se trocea compartiendo el punto de corte para que no quede ningún hueco.
+function splitShape(points, maxMeters, maxPoints) {
+  const chunks = [];
+  let current = [points[0]], length = 0;
+  for (let i = 1; i < points.length; i++) {
+    length += metersBetween(points[i - 1], points[i]);
+    current.push(points[i]);
+    if ((length >= maxMeters || current.length >= maxPoints) && i < points.length - 1) {
+      chunks.push(current);
+      current = [points[i]];
+      length = 0;
+    }
+  }
+  if (current.length > 1 || !chunks.length) chunks.push(current);
+  return chunks;
+}
 function body(req) { return new Promise((resolve, reject) => { let raw = ''; req.on('data', (c) => raw += c); req.on('end', () => { try { resolve(raw ? JSON.parse(raw) : {}); } catch { reject(new Error('JSON inválido')); } }); }); }
 function assertAdmin(user) { if (user.role !== 'admin') throw Object.assign(new Error('Solo administradores'), { status: 403 }); }
 function telemetryNumber(attributes, keys) {
@@ -253,20 +286,33 @@ async function functionsApi(req, res, user, name) {
   if (name === 'getValhallaRoute') {
     const valhallaUrl = String(process.env.VALHALLA_URL || 'http://valhalla:8002').replace(/\/$/, '');
     const input = await body(req);
-    const locations = Array.isArray(input.locations) ? input.locations : [];
-    if (locations.length < 2 || locations.some((p) => !Number.isFinite(Number(p.lat)) || !Number.isFinite(Number(p.lon ?? p.lng)))) {
-      return json(res, 400, { error: 'Se necesitan al menos dos coordenadas válidas' });
-    }
+    const raw = Array.isArray(input.shape) ? input.shape : Array.isArray(input.locations) ? input.locations : [];
+    const points = raw.map((p) => ({ lat: Number(p.lat), lon: Number(p.lon ?? p.lng) })).filter((p) => Number.isFinite(p.lat) && Number.isFinite(p.lon));
+    if (points.length < 2) return json(res, 400, { error: 'Se necesitan al menos dos coordenadas válidas' });
     const costing = ['auto', 'bicycle', 'pedestrian'].includes(input.costing) ? input.costing : 'auto';
+    // El GPX se envía como TRAZA (/trace_route + map_snap), no como paradas de
+    // /route: así Valhalla ajusta el recorrido a las calles reales y devuelve
+    // las maniobras del mapa (rotondas con su número de salida incluido).
+    const shape = resampleShape(points, 8);
+    const chunks = splitShape(shape, 150000, 15000);
+    // En carrera las calles suelen estar cortadas: no penalizar sentidos únicos
+    // ni restricciones de giro, o el ajuste se desviará de la ruta marcada.
+    const costingOptions = costing === 'auto' ? { auto: { ignore_oneways: true, ignore_restrictions: true, ignore_access: true, ignore_closures: true } } : {};
     try {
-      const remote = await fetch(`${valhallaUrl}/route`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({
-        locations: locations.map((p) => ({ lat: Number(p.lat), lon: Number(p.lon ?? p.lng) })), costing,
-        units: 'kilometers', directions_type: 'instructions', roundabout_exits: true,
-        directions_options: { units: 'kilometers', language: 'es-ES' }, shape_format: 'geojson',
-      }) });
-      const result = await remote.json();
-      if (!remote.ok) return json(res, 502, { error: 'Valhalla no pudo calcular la ruta', details: result });
-      return json(res, 200, { ...result, engine: 'valhalla' });
+      const legs = [];
+      let summary = null;
+      for (const chunk of chunks) {
+        const remote = await fetch(`${valhallaUrl}/trace_route`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({
+          shape: chunk, costing, costing_options: costingOptions, shape_match: 'map_snap',
+          trace_options: { search_radius: 30, gps_accuracy: 8, breakage_distance: 3000, interpolation_distance: 10 },
+          directions_options: { units: 'kilometers', language: 'es-ES' }, roundabout_exits: true,
+        }) });
+        const result = await remote.json();
+        if (!remote.ok) return json(res, 502, { error: 'Valhalla no pudo ajustar la ruta al mapa', details: result });
+        legs.push(...(result.trip?.legs || []));
+        summary = result.trip?.summary || summary;
+      }
+      return json(res, 200, { trip: { legs, summary, units: 'kilometers' }, engine: 'valhalla', mode: 'trace_route', chunks: chunks.length });
     } catch {
       return json(res, 503, { error: 'Motor Valhalla no disponible', fallback: true });
     }

@@ -33,12 +33,12 @@ export default function ElevationSegmentViewer({
             <BarChart3 className="w-3 h-3 sm:w-4 sm:h-4"/>
             {elevationSegmentView === 'selection' && selectedSegmentRange
               ? `${en ? 'Selection' : 'Selección'}: Km ${selectedSegmentRange.startKm.toFixed(1)} - ${selectedSegmentRange.endKm.toFixed(1)}`
-              : `${en ? 'Profile: Last' : 'Perfil: Últimos'} ${elevationSegmentView}`
+              : `${en ? 'Profile: Next' : 'Perfil: Próximos'} ${elevationSegmentView.replace(/(\d)(m|km)$/, '$1 $2')}`
             }
           </h3>
         </div>
         <p className="text-xs text-yellow-600 p-2">
-          {elevationSegmentView === 'selection' ? (en ? 'Not enough data for the selection.' : 'No hay datos suficientes para la selección.') : (en ? `Not enough data for ${elevationSegmentView}.` : `No hay datos suficientes para ${elevationSegmentView}.`)}
+          {elevationSegmentView === 'selection' ? (en ? 'Not enough data for the selection.' : 'No hay datos suficientes para la selección.') : (en ? `Not enough data ahead (${elevationSegmentView}).` : `No hay datos suficientes por delante (${elevationSegmentView}).`)}
         </p>
       </div>
     );
@@ -57,7 +57,7 @@ export default function ElevationSegmentViewer({
           <BarChart3 className="w-3 h-3 sm:w-4 sm:h-4"/>
           {elevationSegmentView === 'selection' && selectedSegmentRange
             ? `${en ? 'Selection' : 'Selección'}: Km ${selectedSegmentRange.startKm.toFixed(1)} - ${selectedSegmentRange.endKm.toFixed(1)}`
-            : `${en ? 'Profile: Last' : 'Perfil: Últimos'} ${elevationSegmentView}`
+            : `${en ? 'Profile: Next' : 'Perfil: Próximos'} ${elevationSegmentView.replace(/(\d)(m|km)$/, '$1 $2')}`
           }
         </h3>
         <div className="flex items-center gap-3 text-xs">

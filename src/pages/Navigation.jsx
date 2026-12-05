@@ -318,6 +318,53 @@ const getCoordsAtDistance = (trackWaypoints, targetDistanceKm) => {
   return null; // Should not happen if logic is correct for well-formed tracks
 };
 
+// Divide un tramo del GPX en segmentos de tamaño fijo. La altitud de cada
+// extremo se INTERPOLA, así no se pierden segmentos cuando el GPX tiene pocos
+// puntos (antes, un segmento con menos de 2 puntos desaparecía y el perfil
+// salía incompleto o con "No hay datos suficientes").
+const getElevationGradeColor = (grade) => {
+  if (grade >= 8) return '#dc2626';
+  if (grade >= 5) return '#f59e0b';
+  if (grade >= 3) return '#eab308';
+  if (grade >= 1) return '#84cc16';
+  if (grade > -1 && grade < 1) return '#10b981';
+  if (grade >= -3) return '#60a5fa';
+  if (grade >= -5) return '#3b82f6';
+  return '#2563eb';
+};
+const buildGradeSegments = (trackWaypoints, startMeters, endMeters, segmentSize) => {
+  const segments = [];
+  if (!trackWaypoints || trackWaypoints.length < 2 || endMeters <= startMeters) return segments;
+  const numSegments = Math.ceil((endMeters - startMeters) / segmentSize);
+  for (let i = 0; i < numSegments; i++) {
+    const segmentStartMeters = startMeters + i * segmentSize;
+    const segmentEndMeters = Math.min(segmentStartMeters + segmentSize, endMeters);
+    if (segmentEndMeters - segmentStartMeters < 1) continue;
+    const startPoint = getCoordsAtDistance(trackWaypoints, segmentStartMeters / 1000);
+    const endPoint = getCoordsAtDistance(trackWaypoints, segmentEndMeters / 1000);
+    const startElevation = Number(startPoint?.elevation);
+    const endElevation = Number(endPoint?.elevation);
+    if (!Number.isFinite(startElevation) || !Number.isFinite(endElevation)) continue;
+    const elevationChange = endElevation - startElevation;
+    const segmentDistance = segmentEndMeters - segmentStartMeters;
+    const averageGrade = (elevationChange / segmentDistance) * 100;
+    segments.push({
+      startKm: segmentStartMeters / 1000,
+      endKm: segmentEndMeters / 1000,
+      startElevation,
+      endElevation,
+      elevationGain: elevationChange,
+      distance: segmentDistance,
+      grade: averageGrade,
+      color: getElevationGradeColor(averageGrade),
+      segmentNumber: i + 1,
+    });
+  }
+  return segments;
+};
+
+const ELEVATION_VIEW_LABELS = { '500m': '500 m', '1km': '1 km', '2km': '2 km', '5km': '5 km', '10km': '10 km', '25km': '25 km', '50km': '50 km' };
+
 
 // Constants moved outside component - Reduced cache duration for POIs
 const STATIC_DATA_CACHE_DURATION = 5 * 60 * 1000; // Reducido de 1 hora a 5 minutos para POIs
@@ -476,7 +523,7 @@ export default function Navigation() {
     // is unavailable, navigation continues normally and Valhalla instructions
     // still use their independent local cache.
     cacheOfflineMap().catch(() => {});
-    const cacheKey = `mirat_valhalla_${activeTrack.id}`;
+    const cacheKey = `mirat_valhalla_v2_${activeTrack.id}`; // v2: rutas de trace_route (las antiguas de /route no sirven)
     const cached = localStorage.getItem(cacheKey);
     if (cached) { try { setValhallaRoute(JSON.parse(cached).route); } catch {} setValhallaStatus('cached'); return; }
     let cancelled = false;
@@ -520,7 +567,7 @@ export default function Navigation() {
   const wakeLockRef = useRef(null);
 
   // NEW: State for elevation segment view
-  const [elevationSegmentView, setElevationSegmentView] = useState('full'); // 'full', '500m', '1k', '2km', '5km', '10km', '25km', '50km'
+  const [elevationSegmentView, setElevationSegmentView] = useState('full'); // 'full', '500m', '1km', '2km', '5km', '10km', '25km', '50km'
   
   // NEW: State for selection mode in elevation profile
   const [selectionMode, setSelectionMode] = useState(false);
@@ -1257,7 +1304,7 @@ export default function Navigation() {
     // Define segment sizes based on total view distance
     const viewConfig = {
       '500m': { totalDistance: 500, segmentSize: 50 },
-      '1k': { totalDistance: 1000, segmentSize: 100 },
+      '1km': { totalDistance: 1000, segmentSize: 100 },
       '2km': { totalDistance: 2000, segmentSize: 200 },
       '5km': { totalDistance: 5000, segmentSize: 500 },
       '10km': { totalDistance: 10000, segmentSize: 1000 },
@@ -1270,77 +1317,20 @@ export default function Navigation() {
       return null;
     }
 
-    let currentDistanceMeters;
-    
-    // Determine reference point for segments
-    if (isOffTrack || !currentPosition || currentPosition.distance === 0) {
-      // If off-track or no position, show from END of route backwards
-      const totalRouteDistanceMeters = activeTrack.total_distance * 1000;
-      currentDistanceMeters = totalRouteDistanceMeters;
-    } else if (trackPositionHistory.length > 0) {
-      // Use last known position on track
-      currentDistanceMeters = trackPositionHistory[trackPositionHistory.length - 1].distance;
-    } else {
-      // Use current position
+    // Vista "Próximos X km": el tramo que el corredor tiene POR DELANTE.
+    // Referencia: posición actual sobre la ruta; si está fuera de ruta o sin
+    // GPS, la última posición conocida en ruta; si no hay ninguna, la salida.
+    const totalRouteDistanceMeters = (Number(activeTrack.total_distance) || 0) * 1000;
+    let currentDistanceMeters = 0;
+    if (!isOffTrack && currentPosition && currentPosition.distance > 0) {
       currentDistanceMeters = currentPosition.distance;
+    } else if (trackPositionHistory.length > 0) {
+      currentDistanceMeters = trackPositionHistory[trackPositionHistory.length - 1].distance || 0;
     }
 
-    const startTrackDistanceMeters = Math.max(0, currentDistanceMeters - config.totalDistance);
-    const endTrackDistanceMeters = currentDistanceMeters;
-
-    // Helper to get grade color
-    const getGradeColor = (grade) => {
-      if (grade >= 8) return '#dc2626';
-      if (grade >= 5) return '#f59e0b';
-      if (grade >= 3) return '#eab308';
-      if (grade >= 1) return '#84cc16';
-      if (grade > -1 && grade < 1) return '#10b981';
-      if (grade >= -3) return '#60a5fa';
-      if (grade >= -5) return '#3b82f6';
-      return '#2563eb';
-    };
-
-    // Create fixed-size segments
-    const segments = [];
-    const numSegments = Math.ceil(config.totalDistance / config.segmentSize);
-
-    for (let i = 0; i < numSegments; i++) {
-      const segmentStartMeters = startTrackDistanceMeters + (i * config.segmentSize);
-      const segmentEndMeters = Math.min(segmentStartMeters + config.segmentSize, endTrackDistanceMeters);
-      
-      if (segmentEndMeters <= segmentStartMeters) continue;
-
-      // Find waypoints in this segment
-      const segmentWaypoints = activeTrack.waypoints.filter(wp => {
-        const wpDistanceMeters = wp.distance * 1000;
-        return wpDistanceMeters >= segmentStartMeters && wpDistanceMeters <= segmentEndMeters;
-      });
-
-      if (segmentWaypoints.length < 2) {
-        continue;
-      }
-
-      // Calculate average grade for this segment
-      const startElevation = segmentWaypoints[0].elevation;
-      const endElevation = segmentWaypoints[segmentWaypoints.length - 1].elevation;
-      const elevationChange = endElevation - startElevation;
-      const segmentDistance = segmentEndMeters - segmentStartMeters;
-      const averageGrade = segmentDistance > 0 ? (elevationChange / segmentDistance) * 100 : 0;
-
-      segments.push({
-        startKm: segmentStartMeters / 1000,
-        endKm: segmentEndMeters / 1000,
-        startElevation: startElevation,
-        endElevation: endElevation,
-        elevationGain: elevationChange,
-        distance: segmentDistance,
-        grade: averageGrade,
-        color: getGradeColor(averageGrade),
-        segmentNumber: i + 1
-      });
-    }
-
-    return segments;
+    const startTrackDistanceMeters = Math.min(Math.max(0, currentDistanceMeters), totalRouteDistanceMeters);
+    const endTrackDistanceMeters = Math.min(totalRouteDistanceMeters, startTrackDistanceMeters + config.totalDistance);
+    return buildGradeSegments(activeTrack.waypoints, startTrackDistanceMeters, endTrackDistanceMeters, config.segmentSize);
 
   }, [activeTrack, currentPosition, isOffTrack, elevationSegmentView, trackPositionHistory]);
 
@@ -1366,53 +1356,7 @@ export default function Navigation() {
     else if (totalRangeMeters > 500) segmentSize = 50;
     else segmentSize = 25;
 
-    const getGradeColor = (grade) => {
-      if (grade >= 8) return '#dc2626';
-      if (grade >= 5) return '#f59e0b';
-      if (grade >= 3) return '#eab308';
-      if (grade >= 1) return '#84cc16';
-      if (grade > -1 && grade < 1) return '#10b981';
-      if (grade >= -3) return '#60a5fa';
-      if (grade >= -5) return '#3b82f6';
-      return '#2563eb';
-    };
-
-    const segments = [];
-    const numSegments = Math.ceil(totalRangeMeters / segmentSize);
-
-    for (let i = 0; i < numSegments; i++) {
-      const segmentStartMeters = startMeters + (i * segmentSize);
-      const segmentEndMeters = Math.min(segmentStartMeters + segmentSize, endMeters);
-      
-      if (segmentEndMeters <= segmentStartMeters) continue;
-
-      const segmentWaypoints = activeTrack.waypoints.filter(wp => {
-        const wpDistanceMeters = wp.distance * 1000;
-        return wpDistanceMeters >= segmentStartMeters && wpDistanceMeters <= segmentEndMeters;
-      });
-
-      if (segmentWaypoints.length < 2) continue;
-
-      const startElevation = segmentWaypoints[0].elevation;
-      const endElevation = segmentWaypoints[segmentWaypoints.length - 1].elevation;
-      const elevationChange = endElevation - startElevation;
-      const segmentDistance = segmentEndMeters - segmentStartMeters;
-      const averageGrade = (elevationChange / segmentDistance) * 100;
-
-      segments.push({
-        startKm: segmentStartMeters / 1000,
-        endKm: segmentEndMeters / 1000,
-        startElevation: startElevation,
-        endElevation: endElevation,
-        elevationGain: elevationChange,
-        distance: segmentDistance,
-        grade: averageGrade,
-        color: getGradeColor(averageGrade),
-        segmentNumber: i + 1
-      });
-    }
-
-    return segments;
+    return buildGradeSegments(activeTrack.waypoints, startMeters, endMeters, segmentSize);
   }, [selectedSegmentRange, activeTrack]);
 
   const selectedRangeSegments = useMemo(() => calculateSelectedRangeSegments(), [calculateSelectedRangeSegments]);
@@ -2880,13 +2824,13 @@ export default function Navigation() {
                     <BarChart3 className="w-3 h-3" />
                     Vista: {elevationSegmentView === 'full' ? 'Completa' : 
                             (elevationSegmentView === 'selection' && selectedSegmentRange ? `Selección (${selectedSegmentRange.startKm.toFixed(1)} - ${selectedSegmentRange.endKm.toFixed(1)}km)` : 
-                            `Últimos ${elevationSegmentView}`)
+                            `Próximos ${ELEVATION_VIEW_LABELS[elevationSegmentView] || elevationSegmentView}`)
                             }
                   </span>
                   <ChevronDown className="w-3 h-3" />
                 </Button>
               </DropdownMenuTrigger>
-              <DropdownMenuContent className="bg-white border-slate-200 text-slate-800 w-48 z-[10001]" align="end" sideOffset={4}>
+              <DropdownMenuContent className="navigation-elevation-menu bg-white border-slate-200 text-slate-800 z-[10001]" side="top" align="start" sideOffset={4} collisionPadding={8}>
                 <DropdownMenuLabel>{language === 'en' ? 'Elevation Profile' : 'Perfil de Elevación'}</DropdownMenuLabel>
                 <DropdownMenuSeparator />
                 <DropdownMenuItem 
@@ -2913,49 +2857,49 @@ export default function Navigation() {
                   className="cursor-pointer focus:bg-slate-100 text-xs"
                 >
                   {elevationSegmentView === '500m' && <Check className="w-3 h-3 mr-2" />}
-                  <span className={elevationSegmentView !== '500m' ? 'ml-5' : ''}>{language === 'en' ? 'Last 500m' : 'Últimos 500m'}</span>
+                  <span className={elevationSegmentView !== '500m' ? 'ml-5' : ''}>{language === 'en' ? 'Next 500 m' : 'Próximos 500 m'}</span>
                 </DropdownMenuItem>
                 <DropdownMenuItem 
-                  onClick={() => setElevationSegmentView('1k')}
+                  onClick={() => setElevationSegmentView('1km')}
                   className="cursor-pointer focus:bg-slate-100 text-xs"
                 >
-                  {elevationSegmentView === '1k' && <Check className="w-3 h-3 mr-2" />}
-                  <span className={elevationSegmentView !== '1k' ? 'ml-5' : ''}>{language === 'en' ? 'Last 1km' : 'Último 1km'}</span>
+                  {elevationSegmentView === '1km' && <Check className="w-3 h-3 mr-2" />}
+                  <span className={elevationSegmentView !== '1km' ? 'ml-5' : ''}>{language === 'en' ? 'Next 1 km' : 'Próximo 1 km'}</span>
                 </DropdownMenuItem>
                 <DropdownMenuItem 
                   onClick={() => setElevationSegmentView('2km')}
                   className="cursor-pointer focus:bg-slate-100 text-xs"
                 >
                   {elevationSegmentView === '2km' && <Check className="w-3 h-3 mr-2" />}
-                  <span className={elevationSegmentView !== '2km' ? 'ml-5' : ''}>{language === 'en' ? 'Last 2km' : 'Últimos 2km'}</span>
+                  <span className={elevationSegmentView !== '2km' ? 'ml-5' : ''}>{language === 'en' ? 'Next 2 km' : 'Próximos 2 km'}</span>
                 </DropdownMenuItem>
                 <DropdownMenuItem 
                   onClick={() => setElevationSegmentView('5km')}
                   className="cursor-pointer focus:bg-slate-100 text-xs"
                 >
                   {elevationSegmentView === '5km' && <Check className="w-3 h-3 mr-2" />}
-                  <span className={elevationSegmentView !== '5km' ? 'ml-5' : ''}>{language === 'en' ? 'Last 5km' : 'Últimos 5km'}</span>
+                  <span className={elevationSegmentView !== '5km' ? 'ml-5' : ''}>{language === 'en' ? 'Next 5 km' : 'Próximos 5 km'}</span>
                 </DropdownMenuItem>
                 <DropdownMenuItem 
                   onClick={() => setElevationSegmentView('10km')}
                   className="cursor-pointer focus:bg-slate-100 text-xs"
                 >
                   {elevationSegmentView === '10km' && <Check className="w-3 h-3 mr-2" />}
-                  <span className={elevationSegmentView !== '10km' ? 'ml-5' : ''}>{language === 'en' ? 'Last 10km' : 'Últimos 10km'}</span>
+                  <span className={elevationSegmentView !== '10km' ? 'ml-5' : ''}>{language === 'en' ? 'Next 10 km' : 'Próximos 10 km'}</span>
                 </DropdownMenuItem>
                 <DropdownMenuItem 
                   onClick={() => setElevationSegmentView('25km')}
                   className="cursor-pointer focus:bg-slate-100 text-xs"
                 >
                   {elevationSegmentView === '25km' && <Check className="w-3 h-3 mr-2" />}
-                  <span className={elevationSegmentView !== '25km' ? 'ml-5' : ''}>{language === 'en' ? 'Last 25km' : 'Últimos 25km'}</span>
+                  <span className={elevationSegmentView !== '25km' ? 'ml-5' : ''}>{language === 'en' ? 'Next 25 km' : 'Próximos 25 km'}</span>
                 </DropdownMenuItem>
                 <DropdownMenuItem 
                   onClick={() => setElevationSegmentView('50km')}
                   className="cursor-pointer focus:bg-slate-100 text-xs"
                 >
                   {elevationSegmentView === '50km' && <Check className="w-3 h-3 mr-2" />}
-                  <span className={elevationSegmentView !== '50km' ? 'ml-5' : ''}>{language === 'en' ? 'Last 50km' : 'Últimos 50km'}</span>
+                  <span className={elevationSegmentView !== '50km' ? 'ml-5' : ''}>{language === 'en' ? 'Next 50 km' : 'Próximos 50 km'}</span>
                 </DropdownMenuItem>
               </DropdownMenuContent>
             </DropdownMenu>

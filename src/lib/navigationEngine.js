@@ -1,6 +1,6 @@
 import { base44 } from '@/api/base44Client';
 
-const OFFLINE_ROUTE_PREFIX = 'track4race:offline-route:';
+const OFFLINE_ROUTE_PREFIX = 'track4race:offline-route:v2:';
 
 function routeCacheKey(waypoints) {
   const signature = (waypoints || []).map((point) => {

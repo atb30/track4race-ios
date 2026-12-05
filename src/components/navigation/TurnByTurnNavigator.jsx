@@ -1,6 +1,7 @@
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import { motion, AnimatePresence } from "framer-motion";
 import { Navigation as NavIcon, ArrowUp, ArrowUpRight, ArrowUpLeft, CornerUpRight, CornerUpLeft, Flag } from "lucide-react";
+import { buildValhallaManeuvers } from './valhallaManeuvers.mjs';
 import { compensateNavigationDistance, formatNavigationDistance, maneuverPhase, roundaboutExitFromSweep, turnAction } from './navigationInstructions.mjs';
 
 const calculateBearing = (lat1, lon1, lat2, lon2) => {
@@ -103,31 +104,12 @@ export default function TurnByTurnNavigator({ gpxTrack, currentPosition, current
   }, [currentPosition, currentSpeed, navigationNow]);
 
   const maneuvers = useMemo(() => {
-    const remote = remoteRoute?.trip?.legs?.flatMap((leg) => leg.maneuvers || []) || [];
-    const isRoundaboutManeuver = (item) => {
-      const raw = String(item.type ?? '').toLowerCase();
-      // Valhalla exposes roundabout enter/exit as enum values 26/27 in some responses.
-      return raw.includes('roundabout') || raw === '26' || raw === '27' || raw === '28';
-    };
-    if (remote.length) return remote.map((item, index) => {
-      const waypointCount = gpxTrack.waypoints?.length || 1;
-      const rawShapeIndex = Number(item.begin_shape_index) || 0;
-      const shapeCount = Math.max(1, ...remote.map((maneuver) => Number(maneuver.begin_shape_index) || 0)) + 1;
-      const beginIndex = Math.min(Math.round((rawShapeIndex / Math.max(1, shapeCount - 1)) * (waypointCount - 1)), waypointCount - 1);
-      const beginPoint = gpxTrack.waypoints?.[beginIndex];
-      const spoken = item.verbal_pre_transition_instruction || item.verbal_post_transition_instruction || item.instruction || '';
-      const roundaboutByText = /roundabout|rotonda|rotatoria/i.test(String(spoken));
-      const parsedExit = String(spoken).match(/(?:exit|salida)\s*(?:number|n[úu]mero|n\.?|#)?\s*(\d+)/i)?.[1];
-      return {
-      lat: Number(item.lat) || beginPoint?.lat,
-      lng: Number(item.lon) || beginPoint?.lng,
-      distance: beginPoint ? Number(beginPoint.distance || 0) * 1000 : Number(item.begin_shape_index || index),
-      distanceMeters: Number(item.length || 0) * 1000,
-      instruction: item.verbal_pre_transition_instruction || item.verbal_post_transition_instruction || item.instruction || 'Continúa por la ruta',
-      type: isRoundaboutManeuver(item) || roundaboutByText ? 'roundabout' : 'normal',
-      direction: String(item.type).toLowerCase().includes('right') ? 'right' : String(item.type).toLowerCase().includes('left') ? 'left' : null,
-      exit: item.exit_number ?? item.exit ?? item.roundabout_exit_count ?? item.roundabout_exit ?? parsedExit,
-    }; });
+    // Con Valhalla disponible, las maniobras salen del mapa (OSM), no de la
+    // forma del GPX: rotondas y salidas son fiables y no se mezclan con curvas.
+    if (remoteRoute?.trip?.legs?.length && gpxTrack?.waypoints?.length > 1) {
+      const fromMap = buildValhallaManeuvers(remoteRoute, gpxTrack.waypoints);
+      if (fromMap.length) return fromMap;
+    }
     if (!gpxTrack?.waypoints || gpxTrack.waypoints.length < 3) return [];
     const waypoints = gpxTrack.waypoints;
 
@@ -226,8 +208,17 @@ export default function TurnByTurnNavigator({ gpxTrack, currentPosition, current
       const dominantSegments = cumulativeLeft >= cumulativeRight ? leftSegments : rightSegments;
       // A roundabout must contain a sustained circular sweep. These stricter
       // thresholds prevent ordinary bends or hairpins being announced as one.
-      if (dominantSegments >= 3 && dominantCurve >= 70 && dominantCurve >= secondaryCurve * 1.45 && end > start) {
-        const dominantIndices = cumulativeLeft >= cumulativeRight ? leftIndices : rightIndices;
+      const dominantIndices = cumulativeLeft >= cumulativeRight ? leftIndices : rightIndices;
+      const arcStart = fineSampled[dominantIndices[0]];
+      const arcEnd = fineSampled[dominantIndices[dominantIndices.length - 1] + 1] || fineSampled[dominantIndices[dominantIndices.length - 1]];
+      const arcLength = arcStart && arcEnd ? Math.max(0, ((arcEnd.distance || 0) - (arcStart.distance || 0)) * 1000) : Infinity;
+      const radius = dominantCurve > 0 ? arcLength / (dominantCurve * Math.PI / 180) : Infinity;
+      // En España (circulación por la derecha) las rotondas se recorren en
+      // sentido antihorario: el arco gira a la izquierda. Además el radio de
+      // una rotonda urbana/interurbana es pequeño; una curva de carretera no.
+      const isCounterClockwise = cumulativeLeft > cumulativeRight;
+      if (dominantSegments >= 3 && dominantCurve >= 100 && dominantCurve >= secondaryCurve * 1.45 && end > start
+        && isCounterClockwise && radius >= 6 && radius <= 45) {
         // The first small deflection is commonly the approach lane rather than
         // the roundabout itself. Confirm entry on the second circular segment.
         const entryIndex = dominantIndices[Math.min(1, dominantIndices.length - 1)];

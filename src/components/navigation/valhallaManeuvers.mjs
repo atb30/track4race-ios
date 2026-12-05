@@ -108,6 +108,7 @@ export function buildValhallaManeuvers(response, waypoints) {
   for (const leg of legs) {
     const shape = legShape(leg);
     const legManeuvers = leg.maneuvers || [];
+    let roundaboutExitPoint = null;
     for (const [index, maneuver] of legManeuvers.entries()) {
       let turnType = valhallaTurnType(maneuver);
       if (turnType?.type === 'roundabout') {
@@ -115,6 +116,9 @@ export function buildValhallaManeuvers(response, waypoints) {
         const exitManeuver = legManeuvers.slice(index + 1).find((m) => Number(m.type) === 27);
         const relativeTurn = relativeTurnFromBearings(maneuver.bearing_before, exitManeuver?.bearing_after);
         if (relativeTurn !== null) turnType = { ...turnType, relativeTurn };
+        roundaboutExitPoint = exitManeuver ? shape[Number(exitManeuver.begin_shape_index) || 0] || null : null;
+      } else {
+        roundaboutExitPoint = null;
       }
       const point = shape[Number(maneuver.begin_shape_index) || 0];
       if (turnType && point) {
@@ -122,7 +126,16 @@ export function buildValhallaManeuvers(response, waypoints) {
         const window = Math.max(400, expected * 0.05);
         const located = locateOnTrack(point, waypoints, expected, window);
         const distance = Math.max(lastDistance, located && located.offset < 60 ? located.distance : expected);
+        // Rotonda: la instrucción sigue activa hasta que sales de ella.
+        let roundaboutEnd = null;
+        if (turnType.type === 'roundabout' && roundaboutExitPoint) {
+          const located = locateOnTrack(roundaboutExitPoint, waypoints, distance + 60, 250);
+          if (located && located.offset < 60 && located.distance > distance) {
+            roundaboutEnd = { roundaboutEndDistance: located.distance, exitLat: roundaboutExitPoint.lat, exitLng: roundaboutExitPoint.lng };
+          }
+        }
         result.push({
+          ...(roundaboutEnd || {}),
           lat: point.lat,
           lng: point.lng,
           distance,
@@ -132,7 +145,9 @@ export function buildValhallaManeuvers(response, waypoints) {
           source: 'valhalla',
           // Tramo ajustado ignorando sentidos únicos (carrera en contrasentido):
           // el número de salida de las rotondas puede no ser exacto.
-          againstTraffic: Boolean(leg.relaxed),
+          againstTraffic: Number(maneuver.type) === ROUNDABOUT_ENTER && typeof maneuver.roundabout_against_traffic === 'boolean'
+            ? maneuver.roundabout_against_traffic
+            : Boolean(leg.relaxed),
         });
         lastDistance = distance;
       }

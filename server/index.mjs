@@ -295,9 +295,9 @@ async function functionsApi(req, res, user, name) {
     // /route: Valhalla lo ajusta a las calles reales y devuelve las maniobras
     // del mapa (rotondas con su número de salida).
     const shape = resampleShape(points, 8);
-    // Tramos de ~20 km: así un trozo de carrera en contrasentido solo afecta a
-    // su tramo y el resto conserva el recuento normal de salidas.
-    const chunks = splitShape(shape, 20000, 3000);
+    // Tramos de ~6 km: así un trozo de carrera en contrasentido solo afecta a
+    // su tramo y el resto conserva el ajuste normal.
+    const chunks = splitShape(shape, 6000, 1500);
     // Cada tramo se pide primero con las normas de circulación (cuenta bien las
     // salidas de las rotondas). Si la carrera va en contrasentido o por calles
     // cortadas, Valhalla falla o da un rodeo (la ruta ajustada sale bastante

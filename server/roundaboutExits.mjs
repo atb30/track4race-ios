@@ -11,8 +11,9 @@
 //    metros con la misma dirección) cuentan como UNA salida.
 //  - No se cuentan la otra calzada de la vía por la que entras ni la de la vía
 //    por la que sales.
-//  - Respetando las normas (`legal`), solo cuentan calles por las que se puede
-//    salir. En tramos de carrera en contrasentido cuentan todas las calles.
+//  - Solo cuentan las calles por las que se puede SALIR respetando el sentido
+//    de circulación, aunque la carrera recorra la rotonda en contrasentido.
+//    El contrasentido solo se anota (rotonda a rotonda) para avisar en la app.
 
 const ROAD_USES = new Set(['road', 'ramp', 'living_street', 'culdesac']);
 const MERGE_METERS = 30;
@@ -51,13 +52,24 @@ export function angleDiff(a, b) {
   return Number.isFinite(d) ? d : 180;
 }
 
-function isRoadBranch(edge, legal) {
+function isRoadBranch(edge) {
   if (!edge) return false;
   if (edge.use && !ROAD_USES.has(edge.use)) return false;
   if (edge.road_class === 'service_other') return false;
-  if (!legal) return edge.driveability !== 'none';
-  // `forward` = se puede circular alejándose del nudo, es decir, salir por ella.
-  return edge.driveability === undefined || edge.driveability === 'forward' || edge.driveability === 'both';
+  if (edge.driveability === undefined) return true;
+  // Solo son salidas las calles por las que se puede salir respetando el
+  // sentido de circulación: `forward` (alejándose de la rotonda) o `both`.
+  // Las de solo entrada (`backward`) nunca cuentan, se vaya como se vaya.
+  return edge.driveability === 'forward' || edge.driveability === 'both';
+}
+
+// ¿Se recorre la rotonda en contra de su sentido? Lo dice el propio tramo:
+// si solo se puede circular por él en sentido contrario al que lleva la ruta.
+function ringAgainstTraffic(ring) {
+  const known = ring.filter((e) => typeof e.traversability === 'string');
+  if (!known.length) return null;
+  const against = known.filter((e) => e.traversability === 'backward').length;
+  return against * 2 > known.length;
 }
 
 // Agrupa los tramos consecutivos marcados como rotonda.
@@ -78,6 +90,9 @@ export function computeRoundaboutExits(traceAttributes, { legal = true } = {}) {
   const result = [];
   for (const run of roundaboutRuns(edges)) {
     const ring = edges.slice(run.start, run.end + 1);
+    // Sentido real en ESTA rotonda; si Valhalla no lo indica, el del tramo.
+    const against = ringAgainstTraffic(ring);
+    const ringLegal = against === null ? legal : !against;
     const entry = edges[run.start - 1];
     const exit = edges[run.end + 1];
     if (!exit) continue; // la ruta termina dentro de la rotonda
@@ -88,7 +103,7 @@ export function computeRoundaboutExits(traceAttributes, { legal = true } = {}) {
       along += (Number(edge.length) || 0) * 1000;
       if (i === ring.length - 1) return; // nudo de salida: es tu propia salida
       for (const branch of edge.end_node?.intersecting_edges || []) {
-        if (!isRoadBranch(branch, legal)) continue;
+        if (!isRoadBranch(branch)) continue;
         candidates.push({ along, heading: Number(branch.begin_heading) });
       }
     });
@@ -112,7 +127,7 @@ export function computeRoundaboutExits(traceAttributes, { legal = true } = {}) {
 
     const startIndex = Number(ring[0].begin_shape_index);
     const point = shape[Number.isFinite(startIndex) ? startIndex : 0] || null;
-    result.push({ exit: branches.length + 1, point });
+    result.push({ exit: branches.length + 1, point, againstTraffic: !ringLegal });
   }
   return result;
 }
@@ -138,6 +153,7 @@ export function applyRoundaboutExits(leg, roundabouts, maxMeters = 60) {
     maneuver.valhalla_exit_count = maneuver.roundabout_exit_count;
     maneuver.roundabout_exit_count = roundabouts[best.i].exit;
     maneuver.exit_counted_along_route = true;
+    maneuver.roundabout_against_traffic = Boolean(roundabouts[best.i].againstTraffic);
   }
   return leg;
 }

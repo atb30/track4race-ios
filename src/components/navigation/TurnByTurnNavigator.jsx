@@ -271,7 +271,7 @@ export default function TurnByTurnNavigator({ gpxTrack, currentPosition, current
 
   useEffect(() => {
     const currentDistance = livePosition?.distance || 0;
-    const foundIndex = maneuvers.findIndex((maneuver) => maneuver.distance >= currentDistance - 15);
+    const foundIndex = maneuvers.findIndex((maneuver) => (Number.isFinite(maneuver.roundaboutEndDistance) ? maneuver.roundaboutEndDistance : maneuver.distance) >= currentDistance - 15);
     const initialIndex = foundIndex >= 0 ? foundIndex : maneuvers.length;
     setManeuverIndex(initialIndex);
     closestApproachRef.current = { index: initialIndex, distance: Infinity };
@@ -283,20 +283,26 @@ export default function TurnByTurnNavigator({ gpxTrack, currentPosition, current
       let index = previousIndex;
       while (index < maneuvers.length) {
         const maneuver = maneuvers[index];
-        const pointDistance = distanceBetween(livePosition.lat, livePosition.lng, maneuver.lat, maneuver.lng);
+        // En una rotonda la instrucción no se da por hecha al entrar, sino al
+        // salir: mientras estás dentro sigue mostrando "toma la N.ª salida".
+        const isRoundabout = maneuver.turnType?.type === 'roundabout' && Number.isFinite(maneuver.roundaboutEndDistance);
+        const doneDistance = isRoundabout ? maneuver.roundaboutEndDistance : maneuver.distance;
+        const targetLat = isRoundabout && Number.isFinite(maneuver.exitLat) ? maneuver.exitLat : maneuver.lat;
+        const targetLng = isRoundabout && Number.isFinite(maneuver.exitLng) ? maneuver.exitLng : maneuver.lng;
+        const pointDistance = distanceBetween(livePosition.lat, livePosition.lng, targetLat, targetLng);
         if (closestApproachRef.current.index !== index) {
           closestApproachRef.current = { index, distance: pointDistance };
         } else {
           closestApproachRef.current.distance = Math.min(closestApproachRef.current.distance, pointDistance);
         }
-        const passedByTrack = livePosition.distance > maneuver.distance + 6;
+        const passedByTrack = livePosition.distance > doneDistance + 6;
         const passedByPosition = closestApproachRef.current.distance <= 40
           && pointDistance >= closestApproachRef.current.distance + 15
-          && livePosition.distance >= maneuver.distance - 70;
+          && livePosition.distance >= doneDistance - 70;
         const nextIsCloser = index + 1 < maneuvers.length
           && pointDistance > 60
           && distanceBetween(livePosition.lat, livePosition.lng, maneuvers[index + 1].lat, maneuvers[index + 1].lng) + 25 < pointDistance
-          && livePosition.distance >= maneuver.distance - 30;
+          && livePosition.distance >= doneDistance - 30;
         if (!passedByTrack && !passedByPosition && !nextIsCloser) break;
         index += 1;
         closestApproachRef.current = { index, distance: Infinity };

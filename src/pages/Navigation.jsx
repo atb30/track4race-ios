@@ -552,9 +552,9 @@ export default function Navigation() {
     // is unavailable, navigation continues normally and Valhalla instructions
     // still use their independent local cache.
     cacheOfflineMap().catch(() => {});
-    // v5: salidas de rotonda contadas en el sentido del GPX (servidor). Las rutas
+    // v6: salidas legales contadas en el sentido del GPX, rotonda activa hasta salir. Las rutas
     // guardadas caducan a los 7 días para recoger mejoras del mapa y del servidor.
-    const cacheKey = `mirat_valhalla_v5_${activeTrack.id}`;
+    const cacheKey = `mirat_valhalla_v6_${activeTrack.id}`;
     const cached = localStorage.getItem(cacheKey);
     if (cached) {
       try {

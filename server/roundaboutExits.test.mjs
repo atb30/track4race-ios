@@ -68,10 +68,27 @@ test('la otra calzada de la vía por la que sales no cuenta (caso de la foto)', 
   assert.equal(contra.exit, 1);
 });
 
-test('con normas, una calle que solo entra no es salida; en contrasentido sí se cuenta', () => {
+test('una calle que solo entra nunca es salida; una que solo sale, siempre', () => {
   const onlyIn = [{ begin_heading: 110, use: 'road', driveability: 'backward' }];
+  const onlyOut = [{ begin_heading: 110, use: 'road', driveability: 'forward' }];
   assert.equal(computeRoundaboutExits(attrs(onlyIn), { legal: true })[0].exit, 1);
-  assert.equal(computeRoundaboutExits(attrs(onlyIn), { legal: false })[0].exit, 2);
+  assert.equal(computeRoundaboutExits(attrs(onlyIn), { legal: false })[0].exit, 1);
+  assert.equal(computeRoundaboutExits(attrs(onlyOut), { legal: false })[0].exit, 2);
+});
+
+test('el sentido se decide rotonda a rotonda aunque el tramo se ajustara en contrasentido', () => {
+  // Ramales de entrada y salida de una autovía (caso de la rotonda de la A-62):
+  // recorriendo la rotonda a favor, el ramal de entrada no cuenta.
+  const ramps = [
+    { begin_heading: 110, use: 'road', driveability: 'backward' },
+    { begin_heading: 160, use: 'road', driveability: 'forward' },
+  ];
+  const data = attrs(ramps);
+  data.edges[1].traversability = 'forward';
+  data.edges[2].traversability = 'forward';
+  const [r] = computeRoundaboutExits(data, { legal: false });
+  assert.equal(r.exit, 2);
+  assert.equal(r.againstTraffic, false);
 });
 
 test('se sustituye el número de Valhalla en la maniobra de la rotonda', () => {

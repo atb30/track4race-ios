@@ -77,3 +77,15 @@ test('los tramos en contrasentido quedan marcados', () => {
   const [roundabout] = buildValhallaManeuvers(response, waypoints);
   assert.equal(roundabout.againstTraffic, true);
 });
+
+test('la rotonda sigue activa hasta su salida', () => {
+  const shape = waypoints.map((w) => ({ lat: w.lat, lng: w.lng }));
+  const response = { trip: { legs: [{ shape: encodePolyline6(shape), maneuvers: [
+    { type: 1, begin_shape_index: 0, length: 0.3 },
+    { type: 26, roundabout_exit_count: 3, begin_shape_index: 3, length: 0.1, bearing_before: 0 },
+    { type: 27, begin_shape_index: 4, length: 0.6, bearing_after: 270 },
+  ] }] } };
+  const [r] = buildValhallaManeuvers(response, waypoints);
+  assert.ok(Math.abs(r.roundaboutEndDistance - 400) < 5, `fin de rotonda a ${r.roundaboutEndDistance}`);
+  assert.equal(r.turnType.relativeTurn, -90);
+});

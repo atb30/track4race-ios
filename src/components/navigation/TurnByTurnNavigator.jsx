@@ -1,6 +1,7 @@
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import { motion, AnimatePresence } from "framer-motion";
-import { Navigation as NavIcon, ArrowUp, ArrowUpRight, ArrowUpLeft, CornerUpRight, CornerUpLeft, Flag } from "lucide-react";
+import { Navigation as NavIcon, ArrowUp, ArrowUpRight, ArrowUpLeft, CornerUpRight, CornerUpLeft, Flag, RefreshCcw } from "lucide-react";
+import { initialWrongWayState, updateWrongWay } from "./wrongWay.mjs";
 import { buildValhallaManeuvers } from './valhallaManeuvers.mjs';
 import { roundaboutIconGeometry } from './roundaboutIcon.mjs';
 import { compensateNavigationDistance, formatNavigationDistance, maneuverPhase, roundaboutExitFromSweep, turnAction } from './navigationInstructions.mjs';
@@ -112,8 +113,28 @@ export default function TurnByTurnNavigator({ gpxTrack, currentPosition, current
     return () => window.clearInterval(timer);
   }, []);
 
+  // Sentido contrario a la ruta: se evalúa con cada posición GPS nueva (sin
+  // la extrapolación de distancia, que siempre empuja hacia delante).
+  const wrongWayRef = useRef(initialWrongWayState());
+  const [wrongWay, setWrongWay] = useState(false);
+  useEffect(() => {
+    wrongWayRef.current = initialWrongWayState();
+    setWrongWay(false);
+  }, [gpxTrack?.id]);
+  useEffect(() => {
+    if (!currentPosition || isOffTrack || !gpxTrack?.waypoints?.length) return;
+    wrongWayRef.current = updateWrongWay(wrongWayRef.current, {
+      distance: currentPosition.distance,
+      heading: currentPosition.heading,
+      speedKmh: currentSpeed,
+      time: currentPosition.receivedAt || Date.now(),
+    }, gpxTrack.waypoints);
+    setWrongWay(wrongWayRef.current.wrong);
+  }, [currentPosition, currentSpeed, isOffTrack, gpxTrack?.waypoints]);
+
   const livePosition = useMemo(() => {
     if (!currentPosition) return null;
+    if (wrongWay) return { ...currentPosition };
     return {
       ...currentPosition,
       distance: compensateNavigationDistance(
@@ -122,7 +143,7 @@ export default function TurnByTurnNavigator({ gpxTrack, currentPosition, current
         navigationNow - (currentPosition.receivedAt || navigationNow)
       ),
     };
-  }, [currentPosition, currentSpeed, navigationNow]);
+  }, [currentPosition, currentSpeed, navigationNow, wrongWay]);
 
   const maneuvers = useMemo(() => {
     // Con Valhalla disponible, las maniobras salen del mapa (OSM), no de la
@@ -277,6 +298,20 @@ export default function TurnByTurnNavigator({ gpxTrack, currentPosition, current
     closestApproachRef.current = { index: initialIndex, distance: Infinity };
   }, [gpxTrack?.id, maneuvers]);
 
+  // Al volver al sentido correcto, recolocar la siguiente maniobra según
+  // dónde estás de verdad (pudiste retroceder por delante de alguna).
+  const wasWrongWayRef = useRef(false);
+  useEffect(() => {
+    if (wasWrongWayRef.current && !wrongWay) {
+      const currentDistance = currentPosition?.distance || 0;
+      const foundIndex = maneuvers.findIndex((maneuver) => (Number.isFinite(maneuver.roundaboutEndDistance) ? maneuver.roundaboutEndDistance : maneuver.distance) >= currentDistance - 15);
+      const index = foundIndex >= 0 ? foundIndex : maneuvers.length;
+      setManeuverIndex(index);
+      closestApproachRef.current = { index, distance: Infinity };
+    }
+    wasWrongWayRef.current = wrongWay;
+  }, [wrongWay, maneuvers, currentPosition?.distance]);
+
   useEffect(() => {
     if (!livePosition || !maneuvers.length) return;
     setManeuverIndex((previousIndex) => {
@@ -329,6 +364,21 @@ export default function TurnByTurnNavigator({ gpxTrack, currentPosition, current
   const totalDistanceMeters = (gpxTrack?.total_distance || 0) * 1000;
   const currentDistance = livePosition?.distance || 0;
   const distanceToFinish = Math.max(0, totalDistanceMeters - currentDistance);
+
+  // Vas en sentido contrario al de la ruta: sin instrucciones, solo el aviso.
+  if (!isOffTrack && livePosition && wrongWay) {
+    return (
+      <div className="bg-red-600 text-white rounded-2xl shadow-2xl p-3 sm:p-4 flex items-center gap-4 border border-white/20" role="alert" aria-live="assertive">
+        <div className="w-14 h-14 sm:w-16 sm:h-16 rounded-2xl bg-white/20 flex items-center justify-center flex-shrink-0">
+          <RefreshCcw className="w-8 h-8 sm:w-9 sm:h-9" aria-hidden="true" />
+        </div>
+        <div className="min-w-0">
+          <p className="text-lg sm:text-xl font-bold leading-tight">{language === 'en' ? 'You are going the wrong way on the route' : 'Vas en dirección contraria a la ruta'}</p>
+          <p className="text-sm text-white/90 mt-1">{language === 'en' ? 'Turn around when it is safe. Directions will resume.' : 'Da la vuelta cuando sea seguro. Las instrucciones volverán solas.'}</p>
+        </div>
+      </div>
+    );
+  }
 
   if (isOffTrack || !livePosition) {
     return (

@@ -552,9 +552,9 @@ export default function Navigation() {
     // is unavailable, navigation continues normally and Valhalla instructions
     // still use their independent local cache.
     cacheOfflineMap().catch(() => {});
-    // v3: rotondas contadas con las reglas normales de circulación. Las rutas
+    // v4: normas de circulación por tramos, contrasentido solo donde hace falta. Las rutas
     // guardadas caducan a los 7 días para recoger mejoras del mapa y del servidor.
-    const cacheKey = `mirat_valhalla_v3_${activeTrack.id}`;
+    const cacheKey = `mirat_valhalla_v4_${activeTrack.id}`;
     const cached = localStorage.getItem(cacheKey);
     if (cached) {
       try {

@@ -291,41 +291,59 @@ async function functionsApi(req, res, user, name) {
     if (points.length < 2) return json(res, 400, { error: 'Se necesitan al menos dos coordenadas válidas' });
     const costing = ['auto', 'bicycle', 'pedestrian'].includes(input.costing) ? input.costing : 'auto';
     // El GPX se envía como TRAZA (/trace_route + map_snap), no como paradas de
-    // /route: así Valhalla ajusta el recorrido a las calles reales y devuelve
-    // las maniobras del mapa (rotondas con su número de salida incluido).
+    // /route: Valhalla lo ajusta a las calles reales y devuelve las maniobras
+    // del mapa (rotondas con su número de salida).
     const shape = resampleShape(points, 8);
-    const chunks = splitShape(shape, 150000, 15000);
-    // Primero con las reglas normales de circulación: así Valhalla cuenta bien
-    // las salidas de las rotondas (si se ignoran sentidos únicos o accesos,
-    // las calles que solo ENTRAN en la rotonda o los accesos de servicio se
-    // cuentan como salidas y dice "2.ª" cuando es la 1.ª). Solo si la traza no
-    // encaja (p. ej. carrera por calle cortada en sentido contrario) se repite
-    // ignorando sentidos únicos y restricciones.
+    // Tramos de ~20 km: así un trozo de carrera en contrasentido solo afecta a
+    // su tramo y el resto conserva el recuento normal de salidas.
+    const chunks = splitShape(shape, 20000, 3000);
+    // Cada tramo se pide primero con las normas de circulación (cuenta bien las
+    // salidas de las rotondas). Si la carrera va en contrasentido o por calles
+    // cortadas, Valhalla falla o da un rodeo (la ruta ajustada sale bastante
+    // más larga que el GPX): entonces se repite ignorando sentidos únicos y
+    // restricciones y se queda con la versión que mejor encaja con el GPX.
     const relaxedOptions = costing === 'auto' ? { auto: { ignore_oneways: true, ignore_restrictions: true, ignore_access: true, ignore_closures: true } } : null;
     const traceChunk = async (chunk, costingOptions) => {
-      const remote = await fetch(`${valhallaUrl}/trace_route`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({
-        shape: chunk, costing, ...(costingOptions ? { costing_options: costingOptions } : {}), shape_match: 'map_snap',
-        trace_options: { search_radius: 30, gps_accuracy: 8, breakage_distance: 3000, interpolation_distance: 10 },
-        directions_options: { units: 'kilometers', language: 'es-ES' }, roundabout_exits: true,
-      }) });
-      return { ok: remote.ok, result: await remote.json() };
+      try {
+        const remote = await fetch(`${valhallaUrl}/trace_route`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({
+          shape: chunk, costing, ...(costingOptions ? { costing_options: costingOptions } : {}), shape_match: 'map_snap',
+          trace_options: { search_radius: 30, gps_accuracy: 8, breakage_distance: 3000, interpolation_distance: 10 },
+          directions_options: { units: 'kilometers', language: 'es-ES' }, roundabout_exits: true,
+        }) });
+        const result = await remote.json();
+        const lengthKm = Number(result?.trip?.summary?.length);
+        return { ok: remote.ok && Array.isArray(result?.trip?.legs), result, lengthKm };
+      } catch (error) {
+        if (error?.cause?.code === 'ECONNREFUSED' || error?.name === 'TypeError') throw error;
+        return { ok: false, result: { error: String(error?.message || error) }, lengthKm: NaN };
+      }
     };
+    const chunkLengthKm = (chunk) => chunk.reduce((sum, p, i) => (i ? sum + metersBetween(chunk[i - 1], p) : 0), 0) / 1000;
     try {
       const legs = [];
       let summary = null;
       let relaxed = 0;
       for (const chunk of chunks) {
-        let attempt = await traceChunk(chunk, null);
-        if (!attempt.ok && relaxedOptions) { attempt = await traceChunk(chunk, relaxedOptions); relaxed += 1; }
-        if (!attempt.ok) return json(res, 502, { error: 'Valhalla no pudo ajustar la ruta al mapa', details: attempt.result });
-        legs.push(...(attempt.result.trip?.legs || []));
-        summary = attempt.result.trip?.summary || summary;
+        const gpxKm = chunkLengthKm(chunk);
+        const tolerance = Math.max(0.15, gpxKm * 0.03);
+        let best = await traceChunk(chunk, null);
+        const fits = (attempt) => attempt.ok && Number.isFinite(attempt.lengthKm) && Math.abs(attempt.lengthKm - gpxKm) <= tolerance;
+        let usedRelaxed = false;
+        if (!fits(best) && relaxedOptions) {
+          const alternative = await traceChunk(chunk, relaxedOptions);
+          const closer = alternative.ok && (!best.ok || Math.abs(alternative.lengthKm - gpxKm) < Math.abs(best.lengthKm - gpxKm));
+          if (closer) { best = alternative; usedRelaxed = true; relaxed += 1; }
+        }
+        if (!best.ok) return json(res, 502, { error: 'Valhalla no pudo ajustar la ruta al mapa', details: best.result });
+        legs.push(...best.result.trip.legs.map((leg) => ({ ...leg, relaxed: usedRelaxed })));
+        summary = best.result.trip.summary || summary;
       }
       return json(res, 200, { trip: { legs, summary, units: 'kilometers' }, engine: 'valhalla', mode: 'trace_route', chunks: chunks.length, relaxedChunks: relaxed });
     } catch {
       return json(res, 503, { error: 'Motor Valhalla no disponible', fallback: true });
     }
   }
+
   if (name === 'getGoogleMapsApiKey') {
     const apiKey = process.env.GOOGLE_MAPS_API_KEY;
     return apiKey ? json(res, 200, { apiKey }) : json(res, 503, { error: 'GOOGLE_MAPS_API_KEY no configurada' });

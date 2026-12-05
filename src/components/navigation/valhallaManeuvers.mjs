@@ -121,6 +121,9 @@ export function buildValhallaManeuvers(response, waypoints) {
           instruction: maneuver.verbal_pre_transition_instruction || maneuver.instruction || '',
           streetNames: maneuver.street_names || [],
           source: 'valhalla',
+          // Tramo ajustado ignorando sentidos únicos (carrera en contrasentido):
+          // el número de salida de las rotondas puede no ser exacto.
+          againstTraffic: Boolean(leg.relaxed),
         });
         lastDistance = distance;
       }

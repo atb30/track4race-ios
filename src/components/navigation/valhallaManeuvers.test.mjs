@@ -67,3 +67,13 @@ test('en un ida y vuelta no se engancha al paso equivocado', () => {
   const [turn] = buildValhallaManeuvers(response, track);
   assert.ok(Math.abs(turn.distance - 800) < 5, `giro a ${turn.distance} m (debería ser 800, no 200)`);
 });
+
+test('los tramos en contrasentido quedan marcados', () => {
+  const shape = waypoints.map((w) => ({ lat: w.lat, lng: w.lng }));
+  const response = { trip: { legs: [{ relaxed: true, shape: encodePolyline6(shape), maneuvers: [
+    { type: 1, begin_shape_index: 0, length: 0.3 },
+    { type: 26, roundabout_exit_count: 1, begin_shape_index: 3, length: 0.7 },
+  ] }] } };
+  const [roundabout] = buildValhallaManeuvers(response, waypoints);
+  assert.equal(roundabout.againstTraffic, true);
+});

@@ -1,6 +1,7 @@
 import React, { useState, useEffect, useCallback, useRef, useMemo } from "react";
 import { GpxTrack, Poi, PoiType, LiveLocation, Team } from "@/entities/all"; import { useAuth } from "@/lib/AuthContext";
 import { getTraccarData } from "@/functions/getTraccarData";
+import { useLiveRunners } from "@/lib/useLiveRunners";
 import { getWeatherData } from "@/functions/getWeatherData";
 import { getGoogleMapsApiKey } from "@/functions/getGoogleMapsApiKey";
 import { getStreetViewMetadata } from "@/functions/getStreetViewMetadata";
@@ -370,7 +371,7 @@ const ELEVATION_VIEW_LABELS = { '500m': '500 m', '1km': '1 km', '2km': '2 km', '
 // Constants moved outside component - Reduced cache duration for POIs
 const STATIC_DATA_CACHE_DURATION = 5 * 60 * 1000; // Reducido de 1 hora a 5 minutos para POIs
 const DYNAMIC_DATA_CACHE_DURATION = 5 * 60 * 1000; // 5 minutes for dynamic data (LiveLocation, Runners)
-const RUNNER_UPDATE_INTERVAL = 60000; // 1 minute for runners (reduced frequency)
+const TEAMS_REFRESH_INTERVAL = 60000; // equipos (para el filtro por acceso); los corredores van en vivo por SSE
 const LOCATION_UPDATE_INTERVAL = 30000; // 30 seconds for location updates (reduced frequency)
 const CACHE_KEY_STATIC = 'mirat_static_cache';
 const CACHE_KEY_DYNAMIC = 'mirat_dynamic_cache';
@@ -614,7 +615,6 @@ export default function Navigation() {
 
   // Add refs for cleanup and caching
   const locationUpdateAbortController = useRef(null);
-  const lastLoadRunnersCall = useRef(0);
   const liveLocationIdCache = useRef(null); // NEW: Cache the LiveLocation record ID
   const liveLocationFailureCount = useRef(0); // NEW: Track consecutive failures
   const liveLocationCircuitBreakerOpen = useRef(false); // NEW: Circuit breaker
@@ -981,56 +981,32 @@ export default function Navigation() {
     }
   }, [user, activeTrack, lastLocationUpdate, isAbortError]);
 
-  // MODIFIED: loadRunners now fetches from Traccar and filters by team access
-  const loadRunners = useCallback(async () => {
+  // Corredores casi en tiempo real: SSE (/api/live/runners) con respaldo de
+  // getTraccarData cada 3 s si el SSE cae. Un error nunca vacía la lista.
+  const pollRunners = useCallback(async () => {
+    const response = await getTraccarData({ route_id: activeTrack?.id });
+    if (response?.error || response?.data?.error) throw new Error(response.error || response.data.error);
+    return response?.data?.data || [];
+  }, [activeTrack?.id]);
+  const { runners: liveRunners } = useLiveRunners({ enabled: Boolean(user), routeId: activeTrack?.id || null, poll: pollRunners });
+
+  // Equipos: para filtrar por acceso (el servidor ya filtra; esto es una segunda barrera).
+  const loadTeams = useCallback(async () => {
+    try { setTeams(await Team.list()); } catch (error) { console.warn('Error loading teams:', error.message); }
+  }, []);
+  useEffect(() => {
+    if (!user) return undefined;
+    loadTeams();
+    const interval = setInterval(loadTeams, TEAMS_REFRESH_INTERVAL);
+    return () => clearInterval(interval);
+  }, [user, loadTeams]);
+
+  useEffect(() => {
     if (!user) return;
-
-    const now = Date.now();
-    if (now - lastLoadRunnersCall.current < RUNNER_UPDATE_INTERVAL) {
-      return;
-    }
-    lastLoadRunnersCall.current = now;
-
-    try {
-      const [teamsData, traccarResponse] = await Promise.all([
-        Team.list(),
-        getTraccarData({ route_id: activeTrack?.id })
-      ]);
-
-      setTeams(teamsData);
-
-      if (traccarResponse.error || traccarResponse.data?.error) {
-        console.warn("Traccar connection issue:", traccarResponse.error || traccarResponse.data?.error);
-        setRunners([]);
-        return;
-      }
-      
-      let allTraccarRunners = traccarResponse.data?.data || [];
-
-      if (user.role !== 'admin') {
-        const accessibleTeams = teamsData.filter(team => 
-          team.allowed_user_emails && team.allowed_user_emails.includes(user.email)
-        );
-        const accessibleTeamIds = new Set(accessibleTeams.map(t => t.id));
-        
-        const filteredRunners = allTraccarRunners.filter(runner => 
-          accessibleTeamIds.has(runner.team_id)
-        );
-        
-        setRunners(filteredRunners);
-      } else {
-        setRunners(allTraccarRunners);
-      }
-      
-    } catch (error) {
-      if (error.message?.includes('429')) {
-        console.warn("Rate limit reached for runners, skipping update.");
-      } else {
-        console.warn("Error loading runners from Traccar:", error.message);
-      }
-      setRunners([]);
-    }
-  }, [user, activeTrack?.id]);
+    if (user.role === 'admin') { setRunners(liveRunners); return; }
+    const accessibleTeamIds = new Set(teams.filter((team) => team.allowed_user_emails && team.allowed_user_emails.includes(user.email)).map((team) => team.id));
+    setRunners(liveRunners.filter((runner) => accessibleTeamIds.has(runner.team_id)));
+  }, [liveRunners, teams, user]);
 
   // MODIFIED: Weather data (Wind & Rain) is now fetched together
   const fetchWeatherData = useCallback(async () => {
@@ -1942,14 +1918,6 @@ export default function Navigation() {
   }, [runners, activeTrack]);
 
 
-  // MODIFIED: loadRunners with longer interval and better conditions
-  useEffect(() => {
-    if (user) {
-      loadRunners(); // Load immediately on user auth
-      const interval = setInterval(loadRunners, RUNNER_UPDATE_INTERVAL);
-      return () => clearInterval(interval);
-    }
-  }, [user, loadRunners]);
 
   // MODIFIED: Weather data (Wind & Rain) is now fetched together
   useEffect(() => {

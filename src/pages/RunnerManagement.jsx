@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from "react";
 import { Runner, Team, User, GpsDevice } from "@/entities/all"; import { base44 } from "@/api/base44Client";
 import { getTraccarData } from "@/functions/getTraccarData";
+import { useLiveRunners } from "@/lib/useLiveRunners";
 import { registerTraccarDevice } from "@/functions/registerTraccarDevice";
 import { Button } from "@/components/ui/button";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
@@ -83,20 +84,15 @@ export default function RunnerManagement() {
     checkUserAndLoad();
   }, []);
   
+  // Datos GPS en vivo por SSE; si cae, consulta getTraccarData cada 3 s.
+  const pollLiveGps = React.useCallback(async () => (await getTraccarData())?.data?.data || [], []);
+  const { runners: liveRunners, status: liveStatus } = useLiveRunners({ enabled: userRole === 'admin', poll: pollLiveGps });
   useEffect(() => {
-    const interval = setInterval(async () => {
-      if (document.visibilityState === 'visible') {
-        setIsRefreshing(true);
-        try {
-          const traccarResponse = await getTraccarData();
-          setLiveGpsData(traccarResponse.data.data || []);
-          setLastUpdate(new Date());
-        } catch (error) { console.error("Auto-refresh failed:", error); }
-        finally { setIsRefreshing(false); }
-      }
-    }, 60000); // Refresh every minute
-    return () => clearInterval(interval);
-  }, []);
+    if (userRole !== 'admin') return;
+    setLiveGpsData(liveRunners);
+    setLastUpdate(new Date());
+    setIsRefreshing(liveStatus !== 'live');
+  }, [liveRunners, liveStatus, userRole]);
 
   const handleSaveRunner = async (data) => {
     const savedRunner = editingRunner

@@ -1,0 +1,28 @@
+name: Comprobaciones
+
+on:
+  pull_request:
+  workflow_dispatch: {}
+
+jobs:
+  checks:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 22
+      - name: Instalar dependencias
+        run: npm install
+      - name: Compilar la web
+        run: npm run build
+      - name: Tests del servidor
+        run: node --test server/*.test.mjs server/test/*.test.mjs
+      - name: Tests de la app
+        run: node --test src/components/navigation/*.test.mjs
+      - name: Navegadores para la prueba de extremo a extremo
+        run: |
+          python3 -m pip install --quiet playwright
+          python3 -m playwright install --with-deps chromium webkit
+      - name: SSE en Chromium y WebKit (motor de WKWebView)
+        run: python3 scripts/e2e/live_sse_browser.py chromium webkit

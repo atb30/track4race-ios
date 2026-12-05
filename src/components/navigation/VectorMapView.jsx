@@ -3,6 +3,7 @@ import maplibregl from "maplibre-gl";
 import "maplibre-gl/dist/maplibre-gl.css";
 import { base44 } from "@/api/base44Client";
 import { bearingBetween, normalizeBearing, pointAtDistance, smoothHeading, targetHeading } from "./mapHeading.mjs";
+import { createRunnerMotion } from "./runnerMotion.mjs";
 
 // Mapa vectorial (MapLibre + estilo OpenFreeMap Liberty, gratuito y sin clave).
 // A diferencia de las teselas de imagen, al girar el mapa los nombres de
@@ -280,14 +281,57 @@ export default function VectorMapView({
   }, [ready, pois, poiTypes]);
 
   // --- Corredores ------------------------------------------------------------
+  // Un marcador por corredor que se crea una vez y se mueve suavemente: se
+  // interpola entre posiciones y, si faltan datos, avanza sobre el GPX con su
+  // última velocidad unos segundos (ver runnerMotion.mjs).
+  const motionRef = useRef(null);
+  if (!motionRef.current) motionRef.current = createRunnerMotion();
+  useEffect(() => { motionRef.current.setTrack(waypoints); }, [waypoints]);
+
   useEffect(() => {
     const map = mapRef.current;
     if (!ready || !map) return;
-    markersRef.current.runners.forEach((m) => m.remove());
-    markersRef.current.runners = runners
-      .filter((r) => Number.isFinite(Number(r.latitude)) && Number.isFinite(Number(r.longitude)))
-      .map((r) => new maplibregl.Marker({ element: runnerMarker(r) }).setLngLat([Number(r.longitude), Number(r.latitude)]).addTo(map));
+    const markers = markersRef.current.runnerMarkers || (markersRef.current.runnerMarkers = new Map());
+    const valid = runners.filter((r) => Number.isFinite(Number(r.latitude)) && Number.isFinite(Number(r.longitude)));
+    motionRef.current.update(valid);
+    const seen = new Set();
+    for (const runner of valid) {
+      seen.add(runner.id);
+      const look = `${runner.color}|${runner.user_name || runner.device_name || ''}`;
+      const existing = markers.get(runner.id);
+      if (existing) {
+        if (existing.look !== look) {
+          existing.marker.getElement().innerHTML = runnerMarker(runner).innerHTML;
+          existing.look = look;
+        }
+        continue;
+      }
+      const start = motionRef.current.position(runner.id) || { lat: Number(runner.latitude), lng: Number(runner.longitude) };
+      const marker = new maplibregl.Marker({ element: runnerMarker(runner) }).setLngLat([start.lng, start.lat]).addTo(map);
+      markers.set(runner.id, { marker, look });
+    }
+    for (const [id, entry] of markers) {
+      if (!seen.has(id)) { entry.marker.remove(); markers.delete(id); }
+    }
   }, [ready, runners]);
+
+  useEffect(() => {
+    if (!ready) return undefined;
+    let frame = 0;
+    const tick = () => {
+      const markers = markersRef.current.runnerMarkers;
+      if (markers?.size) {
+        const now = performance.now();
+        for (const [id, entry] of markers) {
+          const p = motionRef.current.position(id, now);
+          if (p) entry.marker.setLngLat([p.lng, p.lat]);
+        }
+      }
+      frame = requestAnimationFrame(tick);
+    };
+    frame = requestAnimationFrame(tick);
+    return () => cancelAnimationFrame(frame);
+  }, [ready]);
 
   useEffect(() => {
     const map = mapRef.current;

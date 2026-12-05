@@ -4,6 +4,7 @@ import { createPageUrl } from "@/utils";
 import { useLanguage } from "../lib/LanguageContext";
 import { User, Team } from "@/entities/all"; import { base44 } from "@/api/base44Client";
 import { getTraccarData } from "@/functions/getTraccarData";
+import { useLiveRunners } from "@/lib/useLiveRunners";
 import { Button } from "@/components/ui/button";
 import { ArrowLeft, Users, RefreshCw, Satellite, Filter } from "lucide-react";
 import MapView from "../components/navigation/MapView";
@@ -134,8 +135,7 @@ export default function CompanionTracking() {
     } catch (err) {
       console.error("Error loading Traccar data:", err);
       setApiError(en ? 'Unable to load tracking data. The server may be temporarily unavailable.' : 'Error al cargar datos de Traccar. El servidor puede estar temporalmente inaccesible.');
-      // Set empty data but don't crash
-      setAllRunners([]);
+      // Se conservan los últimos corredores conocidos: un error no vacía la lista.
       setSummaryInfo({
         total_traccar_devices: 0,
         matched_app_devices: 0,
@@ -161,17 +161,23 @@ export default function CompanionTracking() {
     init();
   }, [loadData]);
 
+  // Posiciones en vivo por SSE (respaldo: getTraccarData cada 3 s si cae).
+  const pollRunners = useCallback(async () => (await getTraccarData())?.data?.data || [], []);
+  const { runners: liveRunners } = useLiveRunners({ enabled: Boolean(userRole), poll: pollRunners });
   useEffect(() => {
-    const interval = setInterval(() => loadData(), 60000); // Auto-refresh every minute
-    return () => clearInterval(interval);
-  }, [loadData]);
+    if (!userRole || !liveRunners.length) return;
+    if (userRole === 'admin') { setAllRunners(liveRunners); setLastUpdateTime(new Date()); return; }
+    const accessibleTeamIds = new Set(accessibleTeams.map((team) => team.id));
+    setAllRunners(liveRunners.filter((runner) => accessibleTeamIds.has(runner.team_id)));
+    setLastUpdateTime(new Date());
+  }, [liveRunners, userRole, accessibleTeams]);
 
   useEffect(() => {
     let filtered = allRunners;
     if (selectedTeamId !== 'all') {
       filtered = allRunners.filter(runner => runner.team_id === selectedTeamId);
     }
-    setFilteredRunners(filtered.sort((a, b) => (a.device_name || a.user_name).localeCompare(b.device_name || b.user_name)));
+    setFilteredRunners([...filtered].sort((a, b) => String(a.device_name || a.user_name || '').localeCompare(String(b.device_name || b.user_name || ''))));
   }, [allRunners, selectedTeamId]);
 
   const handleSelectRunner = (runner) => {

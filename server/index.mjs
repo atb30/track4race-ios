@@ -4,6 +4,9 @@ import http from 'node:http';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { applyRoundaboutExits, computeRoundaboutExits } from './roundaboutExits.mjs';
+import { TraccarLive } from './liveTraccar.mjs';
+import { ActiveRoutes, SseHub, buildLookups, filterForUser, historyRecord, mapRunner, telemetryNumber } from './liveRunners.mjs';
+import { RunnerHistory } from './runnerHistory.mjs';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 // Carga un .env sencillo sin introducir otra dependencia en el servidor.
@@ -27,6 +30,8 @@ const ALLOWED_ORIGINS = new Set([
   'https://track4race.com',
   'capacitor://localhost',
   'http://localhost',
+  // Orígenes extra separados por comas (pruebas o una web adicional).
+  ...String(process.env.CORS_EXTRA_ORIGINS || '').split(',').map((origin) => origin.trim()).filter(Boolean),
 ]);
 
 function hash(password, salt = crypto.randomBytes(16).toString('hex')) {
@@ -42,12 +47,16 @@ function sign(user) {
   return `${payload}.${crypto.createHmac('sha256', signingKey).update(payload).digest('base64url')}`;
 }
 function session(req) {
-  const token = req.headers.authorization?.replace(/^Bearer\s+/i, '');
-  if (!token) return null;
+  return sessionFromToken(req.headers.authorization?.replace(/^Bearer\s+/i, ''));
+}
+function sessionFromToken(token) {
+  if (!token || typeof token !== 'string') return null;
   const [payload, signature] = token.split('.');
+  if (!payload || !signature) return null;
   const expected = crypto.createHmac('sha256', signingKey).update(payload).digest('base64url');
-  if (!signature || !crypto.timingSafeEqual(Buffer.from(signature), Buffer.from(expected))) return null;
-  const user = JSON.parse(Buffer.from(payload, 'base64url').toString());
+  if (Buffer.from(signature).length !== Buffer.from(expected).length || !crypto.timingSafeEqual(Buffer.from(signature), Buffer.from(expected))) return null;
+  let user;
+  try { user = JSON.parse(Buffer.from(payload, 'base64url').toString()); } catch { return null; }
   return user.exp > Date.now() ? user : null;
 }
 function initialDb() {
@@ -62,7 +71,19 @@ function readDb() {
   if (!fs.existsSync(dbFile)) fs.writeFileSync(dbFile, JSON.stringify(initialDb(), null, 2));
   return JSON.parse(fs.readFileSync(dbFile, 'utf8'));
 }
-function writeDb(db) { fs.writeFileSync(dbFile, JSON.stringify(db, null, 2)); }
+function writeDb(db) { fs.writeFileSync(dbFile, JSON.stringify(db, null, 2)); dbCache = null; }
+// Copia en memoria de db.json para el vivo (mapear corredores a 2 s por
+// dispositivo sin releer el archivo). Se renueva si el archivo cambia.
+let dbCache = null;
+function readDbCached() {
+  let mtime = 0;
+  try { mtime = fs.statSync(dbFile).mtimeMs; } catch { /* aún no existe */ }
+  if (!dbCache || dbCache.mtime !== mtime) {
+    const db = readDb();
+    dbCache = { mtime, db, lookups: buildLookups(db, mtime) };
+  }
+  return dbCache;
+}
 function publicUser(user) { const { password_hash, ...safe } = user; return safe; }
 function sha256(value) { return crypto.createHash('sha256').update(value).digest('hex'); }
 function requestAddress(req) { return String(req.headers['x-forwarded-for'] || req.socket.remoteAddress || '').split(',')[0].trim(); }
@@ -156,19 +177,85 @@ function splitShape(points, maxMeters, maxPoints) {
 }
 function body(req) { return new Promise((resolve, reject) => { let raw = ''; req.on('data', (c) => raw += c); req.on('end', () => { try { resolve(raw ? JSON.parse(raw) : {}); } catch { reject(new Error('JSON inválido')); } }); }); }
 function assertAdmin(user) { if (user.role !== 'admin') throw Object.assign(new Error('Solo administradores'), { status: 403 }); }
-function telemetryNumber(attributes, keys) {
-  for (const key of keys) {
-    const value = Number(attributes?.[key]);
-    if (Number.isFinite(value)) return value;
+
+// ---- Corredores en vivo -----------------------------------------------------
+const traccarLive = new TraccarLive({ url: process.env.TRACCAR_URL, user: process.env.TRACCAR_USER, password: process.env.TRACCAR_PASSWORD });
+const sseHub = new SseHub({ heartbeatMs: 15000 });
+const activeRoutes = new ActiveRoutes({ ttlMs: 120000 });
+const runnerHistory = new RunnerHistory({
+  file: path.join(dataDir, 'runner-locations.jsonl'),
+  legacyRecords: () => readDbCached().db.RunnerLocation || [],
+});
+
+function liveRunnersFor(deviceIds = null) {
+  const { lookups } = readDbCached();
+  const now = Date.now();
+  const ids = deviceIds || [...traccarLive.positions.keys()];
+  const result = [];
+  for (const deviceId of ids) {
+    const runner = mapRunner(traccarLive.devices.get(deviceId), traccarLive.positions.get(deviceId), lookups, now);
+    if (runner) result.push(runner);
   }
-  return null;
+  return result;
+}
+function broadcastDevices(deviceIds) {
+  if (!sseHub.clients.size) return;
+  sseHub.broadcastRunners(liveRunnersFor(deviceIds), readDbCached().lookups.teams);
+}
+function recordHistory(positions) {
+  const routeIds = activeRoutes.list(sseHub.activeRouteIds());
+  if (!routeIds.length) return;
+  const { lookups } = readDbCached();
+  for (const position of positions) {
+    const runner = mapRunner(traccarLive.devices.get(position.deviceId), position, lookups);
+    if (!runner) continue;
+    for (const routeId of routeIds) runnerHistory.add(historyRecord(runner, routeId));
+  }
+}
+if (traccarLive.configured && process.env.NODE_ENV !== 'test') {
+  traccarLive.on('positions', broadcastDevices);
+  traccarLive.on('devices', broadcastDevices);
+  traccarLive.on('history', recordHistory);
+  traccarLive.start();
+  runnerHistory.init().then(() => runnerHistory.start()).catch((error) => console.warn('Histórico:', error.message));
+}
+
+// SSE: estado completo al conectar y luego solo cambios. EventSource no puede
+// enviar cabeceras, así que el token llega como parámetro access_token.
+function liveRunnersStream(req, res, url) {
+  const user = session(req) || sessionFromToken(url.searchParams.get('access_token'));
+  if (!user) return json(res, 401, { error: 'Autenticación requerida' });
+  if (!traccarLive.configured) return json(res, 503, { error: 'Credenciales de Traccar no configuradas' });
+  res.writeHead(200, {
+    'Content-Type': 'text/event-stream; charset=utf-8',
+    'Cache-Control': 'no-cache, no-transform',
+    Connection: 'keep-alive',
+    'X-Accel-Buffering': 'no', // que nginx/proxy no guarde la respuesta en búfer
+  });
+  res.flushHeaders?.();
+  req.socket.setKeepAlive?.(true);
+  req.socket.setNoDelay?.(true);
+  req.socket.setTimeout?.(0);
+  const client = { res, user, routeId: url.searchParams.get('route_id') || null };
+  res.write('retry: 3000\n\n');
+  traccarLive.ensureReady().catch(() => {}).finally(() => {
+    if (res.writableEnded) return;
+    SseHub.write(res, 'snapshot', {
+      runners: filterForUser(liveRunnersFor(), user, readDbCached().lookups.teams),
+      serverTime: Date.now(),
+      traccarSocket: traccarLive.socketConnected,
+    });
+    sseHub.add(client);
+  });
+  req.on('close', () => sseHub.remove(client));
 }
 
 async function entityApi(req, res, user, entity, action) {
   if (!entities.includes(entity)) return json(res, 404, { error: 'Entidad desconocida' });
   const input = await body(req); const db = readDb(); const collection = db[entity];
   if (action === 'list') {
-    let results = collection.filter((item) => matches(item, input.criteria));
+    const source = entity === 'RunnerLocation' ? await runnerHistory.readAll() : collection;
+    let results = source.filter((item) => matches(item, input.criteria));
     const sort = input.options?.sort || input.options;
     if (typeof sort === 'string') { const descending = sort.startsWith('-'); const field = sort.replace(/^-/, ''); results.sort((a, b) => (a[field] > b[field] ? 1 : -1) * (descending ? -1 : 1)); }
     // A route can contain hundreds of thousands of GPX coordinates. List screens
@@ -198,67 +285,19 @@ async function entityApi(req, res, user, entity, action) {
 
 async function functionsApi(req, res, user, name) {
   if (name === 'getTraccarData') {
+    // Respaldo del SSE: responde desde la caché en memoria del vivo (sin
+    // iniciar sesión en Traccar en cada petición).
     const input = await body(req);
-    const traccarUrl = process.env.TRACCAR_URL;
-    const traccarUser = process.env.TRACCAR_USER;
-    const traccarPassword = process.env.TRACCAR_PASSWORD;
-    if (!traccarUrl || !traccarUser || !traccarPassword) return json(res, 503, { error: 'Credenciales de Traccar no configuradas' });
-    const baseUrl = String(traccarUrl).replace(/\/+$/, '').replace(/\/login\/?$/, '').replace(/\/api\/?$/, '');
-    const auth = await fetch(`${baseUrl}/api/session`, { method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded', Accept: 'application/json' }, body: new URLSearchParams({ email: traccarUser, password: traccarPassword }) });
-    if (!auth.ok) return json(res, 502, { error: `Autenticación Traccar fallida (${auth.status})` });
-    const cookie = auth.headers.get('set-cookie');
-    if (!cookie) return json(res, 502, { error: 'Traccar no devolvió sesión' });
-    const headers = { Cookie: cookie, Accept: 'application/json' };
-    const [devicesResponse, positionsResponse] = await Promise.all([
-      fetch(`${baseUrl}/api/devices`, { headers }),
-      fetch(`${baseUrl}/api/positions`, { headers }),
-    ]);
-    if (!devicesResponse.ok || !positionsResponse.ok) return json(res, 502, { error: 'No se pudieron obtener datos de Traccar' });
-    const [traccarDevices, positions] = await Promise.all([devicesResponse.json(), positionsResponse.json()]);
-    const db = readDb();
-    const appDevices = db.GpsDevice || [];
-    const runners = db.Runner || [];
-    const teams = db.Team || [];
-    const deviceByImei = new Map(appDevices.map((device) => [String(device.device_imei).trim(), device]));
-    const runnerById = new Map(runners.map((runner) => [runner.id, runner]));
-    const teamById = new Map(teams.map((team) => [team.id, team]));
-    const deviceByTraccarId = new Map(traccarDevices.map((device) => [device.id, device]));
-    const data = positions.map((position) => {
-      const traccarDevice = deviceByTraccarId.get(position.deviceId);
-      const appDevice = traccarDevice && deviceByImei.get(String(traccarDevice.uniqueId).trim());
-      if (!appDevice) return null;
-      const runner = runnerById.get(appDevice.runner_id);
-      const team = teamById.get(appDevice.team_id || runner?.team_id);
-      const lastUpdate = position.fixTime || position.deviceTime || position.serverTime;
-      const attributes = position.attributes || {};
-      return {
-        id: appDevice.id, user_name: runner?.name, device_name: traccarDevice.name,
-        latitude: position.latitude, longitude: position.longitude,
-        speed: Number(position.speed || 0) * 1.852, elevation: position.altitude,
-        last_update: lastUpdate, team_id: team?.id || 'unassigned', team_name: team?.name || 'Sin Equipo',
-        color: appDevice.color || team?.color || '#3b82f6', device_imei: traccarDevice.uniqueId,
-        power_watts: telemetryNumber(attributes, ['power', 'powerWatts', 'watts']),
-        heart_rate_bpm: telemetryNumber(attributes, ['heartRate', 'heart_rate', 'pulse', 'bpm']),
-        cadence_rpm: telemetryNumber(attributes, ['cadence', 'cadenceRpm', 'rpm']),
-        is_online: traccarDevice.status === 'online',
-        position_age_seconds: lastUpdate ? Math.max(0, Math.round((Date.now() - Date.parse(lastUpdate)) / 1000)) : null,
-        has_fresh_position: lastUpdate ? (Date.now() - Date.parse(lastUpdate) < 10 * 60 * 1000) : false,
-      };
-    }).filter(Boolean);
-    if (input.route_id && data.length) {
-      const day = new Date().toISOString().slice(0, 10);
-      const dbHistory = readDb();
-      const history = dbHistory.RunnerLocation || (dbHistory.RunnerLocation = []);
-      const now = new Date().toISOString();
-      for (const sample of data) {
-        const duplicate = history.some((item) => item.route_id === input.route_id && item.runner_id === sample.id && item.recorded_at === sample.last_update);
-        if (!duplicate) history.push({ id: crypto.randomUUID(), runner_id: sample.id, route_id: input.route_id, day, recorded_at: sample.last_update || now, latitude: sample.latitude, longitude: sample.longitude, power_watts: sample.power_watts, heart_rate_bpm: sample.heart_rate_bpm, cadence_rpm: sample.cadence_rpm, speed: sample.speed, elevation: sample.elevation, created_date: now });
-      }
-      writeDb(dbHistory);
+    if (!traccarLive.configured) return json(res, 503, { error: 'Credenciales de Traccar no configuradas' });
+    try { await traccarLive.ensureReady(); } catch (error) { if (!traccarLive.ready) return json(res, 502, { error: error.message || 'No se pudieron obtener datos de Traccar' }); }
+    const data = filterForUser(liveRunnersFor(), user, readDbCached().lookups.teams);
+    if (input.route_id) {
+      activeRoutes.touch(input.route_id);
+      for (const runner of data) runnerHistory.add(historyRecord(runner, input.route_id));
     }
     // Keep the Base44-compatible envelope expected by the iOS/web clients:
     // getTraccarData() returns response.data.data for the runner list.
-    return json(res, 200, { data: { data, summary: { total_traccar_devices: traccarDevices.length, matched_app_devices: data.length, onlineDevices: data.filter((item) => item.is_online).length } } });
+    return json(res, 200, { data: { data, summary: { total_traccar_devices: traccarLive.devices.size, matched_app_devices: data.length, onlineDevices: data.filter((item) => item.is_online).length, live_socket: traccarLive.socketConnected } } });
   }
   if (name === 'registerTraccarDevice') {
     assertAdmin(user);
@@ -468,6 +507,7 @@ const server = http.createServer(async (req, res) => {
       account.updated_date = new Date().toISOString(); writeDb(db);
       return json(res, 200, { success: true });
     }
+    if (req.method === 'GET' && url.pathname === '/api/live/runners') return liveRunnersStream(req, res, url);
     const user = session(req);
     if (url.pathname.startsWith('/api/') && !user) return json(res, 401, { error: 'Autenticación requerida' });
     if (req.method === 'GET' && url.pathname === '/api/auth/me') { const account = readDb().User.find((u) => u.id === user.id); return account ? json(res, 200, publicUser(account)) : json(res, 401, { error: 'Sesión no válida' }); }

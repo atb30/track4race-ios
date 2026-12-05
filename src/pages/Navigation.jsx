@@ -512,7 +512,7 @@ export default function Navigation() {
   // 'vector' = mapa de calles vectorial (OpenFreeMap Liberty) que gira con el rumbo
   // dejando los textos horizontales. Se recuerda entre sesiones.
   const [mapType, setMapTypeState] = useState(() => {
-    try { return localStorage.getItem('track4race:map-type') || 'google'; } catch { return 'google'; }
+    try { return localStorage.getItem('track4race:map-type') || 'vector'; } catch { return 'vector'; }
   }); // 'google', 'satellite', 'hybrid', 'terrain', 'street', 'vector'
   const setMapType = useCallback((value) => {
     setMapTypeState(value);
@@ -2620,6 +2620,9 @@ export default function Navigation() {
                 selectedPoint={selectedPoint}
                 showKmMarkers={showKmMarkers}
                 showRouteArrows={showRouteArrows}
+                windData={windData}
+                showWindArrows={showWindArrowsOnMap}
+                showRainRadar={showRainRadar}
                 runners={showRunners ? runners : []}
                 mapOrientation={mapOrientation}
                 manualRotation={manualRotation}

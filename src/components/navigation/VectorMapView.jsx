@@ -1,7 +1,8 @@
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import maplibregl from "maplibre-gl";
 import "maplibre-gl/dist/maplibre-gl.css";
-import { normalizeBearing, pointAtDistance, smoothHeading, targetHeading } from "./mapHeading.mjs";
+import { base44 } from "@/api/base44Client";
+import { bearingBetween, normalizeBearing, pointAtDistance, smoothHeading, targetHeading } from "./mapHeading.mjs";
 
 // Mapa vectorial (MapLibre + estilo OpenFreeMap Liberty, gratuito y sin clave).
 // A diferencia de las teselas de imagen, al girar el mapa los nombres de
@@ -63,6 +64,45 @@ function arrowImage() {
   return ctx.getImageData(0, 0, size, size);
 }
 
+
+const getWindColor = (speedKmh) => {
+  if (speedKmh >= 40) return "#ef4444";
+  if (speedKmh >= 25) return "#f59e0b";
+  if (speedKmh >= 10) return "#84cc16";
+  return "#3b82f6";
+};
+
+// Flecha de viento: el dibujo apunta al norte y el marcador se gira con el
+// MAPA (rotationAlignment "map"), así sigue indicando la dirección real del
+// viento aunque el mapa gire con el rumbo.
+function windMarker(speedKmh) {
+  const color = getWindColor(speedKmh);
+  return markerElement(`
+    <div style="width:44px;height:44px;display:flex;align-items:center;justify-content:center;filter:drop-shadow(0 2px 4px rgba(0,0,0,.4))">
+      <svg width="36" height="36" viewBox="0 0 24 24" fill="${color}" stroke="black" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M12 23V1"/><path d="M5 8l7-7 7 7"/></svg>
+    </div>`);
+}
+
+// Desplaza un punto `meters` metros en la dirección `bearing`.
+function offsetPoint(lat, lng, bearing, meters) {
+  const R = 6371000, d = meters / R, b = bearing * Math.PI / 180;
+  const φ1 = lat * Math.PI / 180, λ1 = lng * Math.PI / 180;
+  const φ2 = Math.asin(Math.sin(φ1) * Math.cos(d) + Math.cos(φ1) * Math.sin(d) * Math.cos(b));
+  const λ2 = λ1 + Math.atan2(Math.sin(b) * Math.sin(d) * Math.cos(φ1), Math.cos(d) - Math.sin(φ1) * Math.sin(φ2));
+  return { lat: φ2 * 180 / Math.PI, lng: λ2 * 180 / Math.PI };
+}
+
+function circleFeature(lat, lng, radiusKm) {
+  const coords = [];
+  for (let i = 0; i <= 64; i++) {
+    const p = offsetPoint(lat, lng, (i / 64) * 360, radiusKm * 1000);
+    coords.push([p.lng, p.lat]);
+  }
+  return { type: "Feature", properties: { km: radiusKm }, geometry: { type: "LineString", coordinates: coords } };
+}
+
+const EMPTY_FC = { type: "FeatureCollection", features: [] };
+
 // Adaptador con los métodos de Leaflet que usa la página (zoom, centrar,
 // conversión de coordenadas para el muñeco de Street View).
 function leafletLikeAdapter(map) {
@@ -88,6 +128,10 @@ export default function VectorMapView({
   selectedPoint,
   showKmMarkers = true,
   showRouteArrows = false,
+  windData = null,
+  showWindArrows = false,
+  showRainRadar = false,
+  showDistanceCircles = true,
   runners = [],
   mapOrientation = "north-up",
   manualRotation = 0,
@@ -99,7 +143,7 @@ export default function VectorMapView({
   const containerRef = useRef(null);
   const mapRef = useRef(null);
   const [ready, setReady] = useState(false);
-  const markersRef = useRef({ static: [], pois: [], runners: [], position: null, selected: null });
+  const markersRef = useRef({ static: [], pois: [], runners: [], wind: [], position: null, selected: null });
   const headingRef = useRef(null);
   const programmaticMoveRef = useRef(false);
   const callbacksRef = useRef({ onMapInteraction, onMapReady, onMapVisible });
@@ -255,6 +299,79 @@ export default function VectorMapView({
         .setLngLat([Number(selectedPoint.lng), Number(selectedPoint.lat)]).addTo(map);
     }
   }, [ready, selectedPoint]);
+
+
+  // --- Círculos de distancia alrededor de tu posición (2, 5, 10 y 25 km) ------
+  useEffect(() => {
+    const map = mapRef.current;
+    if (!ready || !map) return;
+    const lat = Number(currentPosition?.lat), lng = Number(currentPosition?.lng);
+    const data = showDistanceCircles && Number.isFinite(lat) && Number.isFinite(lng)
+      ? { type: "FeatureCollection", features: [2, 5, 10, 25].map((km) => circleFeature(lat, lng, km)) }
+      : EMPTY_FC;
+    if (map.getSource("t4r-circles")) {
+      map.getSource("t4r-circles").setData(data);
+    } else {
+      map.addSource("t4r-circles", { type: "geojson", data });
+      map.addLayer({ id: "t4r-circles", type: "line", source: "t4r-circles", paint: { "line-color": "#2563eb", "line-width": 1, "line-opacity": 0.3 } }, map.getLayer("t4r-route-casing") ? "t4r-route-casing" : undefined);
+    }
+  }, [ready, showDistanceCircles, currentPosition?.lat, currentPosition?.lng]);
+
+  // --- Flechas de viento a lo largo de la ruta --------------------------------
+  useEffect(() => {
+    const map = mapRef.current;
+    if (!ready || !map) return;
+    markersRef.current.wind.forEach((m) => m.remove());
+    markersRef.current.wind = [];
+    const speed = Number(windData?.speedKmh), direction = Number(windData?.direction);
+    if (!showWindArrows || !Number.isFinite(speed) || !Number.isFinite(direction) || waypoints.length < 2) return;
+    const totalKm = Number(gpxTrack?.total_distance) || (waypoints[waypoints.length - 1]?.distance ?? 0);
+    const interval = Math.max(2, totalKm / 8);
+    // Las APIs dan de dónde viene el viento; la flecha señala hacia dónde sopla.
+    const flow = normalizeBearing(direction + 180);
+    let side = 1;
+    for (let km = interval; km < totalKm; km += interval) {
+      const here = pointAtDistance(waypoints, km * 1000);
+      const ahead = pointAtDistance(waypoints, km * 1000 + 30);
+      if (!here || !ahead) continue;
+      const pos = offsetPoint(here.lat, here.lng, bearingBetween(here, ahead) + 90 * side, 60);
+      side *= -1;
+      const popup = new maplibregl.Popup({ offset: 18, closeButton: false }).setHTML(
+        `<div style="text-align:center"><strong>Viento en Km ${km.toFixed(1)}</strong><br/><span style="color:${getWindColor(speed)}">${Math.round(speed)} km/h</span><br/>Dirección: ${Math.round(direction)}°</div>`
+      );
+      markersRef.current.wind.push(
+        new maplibregl.Marker({ element: windMarker(speed), rotationAlignment: "map", rotation: flow })
+          .setLngLat([pos.lng, pos.lat]).setPopup(popup).addTo(map)
+      );
+    }
+  }, [ready, showWindArrows, windData?.speedKmh, windData?.direction, waypoints, gpxTrack?.total_distance]);
+
+  // --- Radar de lluvia (OpenWeatherMap, misma capa que el mapa clásico) -------
+  const [rainTileUrl, setRainTileUrl] = useState(null);
+  useEffect(() => {
+    if (!showRainRadar || rainTileUrl) return undefined;
+    let cancelled = false;
+    base44.functions.invoke("getOpenWeatherApiKey")
+      .then((response) => {
+        const apiKey = response?.data?.apiKey;
+        if (!cancelled && apiKey) setRainTileUrl(`https://tile.openweathermap.org/map/precipitation_new/{z}/{x}/{y}.png?appid=${apiKey}`);
+      })
+      .catch((error) => console.warn("Radar de lluvia no disponible:", error?.message || error));
+    return () => { cancelled = true; };
+  }, [showRainRadar, rainTileUrl]);
+
+  useEffect(() => {
+    const map = mapRef.current;
+    if (!ready || !map) return;
+    if (!map.getSource("t4r-rain") && rainTileUrl) {
+      map.addSource("t4r-rain", { type: "raster", tiles: [rainTileUrl], tileSize: 256, maxzoom: 18 });
+      map.addLayer({
+        id: "t4r-rain", type: "raster", source: "t4r-rain",
+        paint: { "raster-opacity": 0.85, "raster-saturation": 0.8, "raster-contrast": 0.35, "raster-brightness-min": 0.1 },
+      }, map.getLayer("t4r-circles") ? "t4r-circles" : (map.getLayer("t4r-route-casing") ? "t4r-route-casing" : undefined));
+    }
+    if (map.getLayer("t4r-rain")) map.setLayoutProperty("t4r-rain", "visibility", showRainRadar ? "visible" : "none");
+  }, [ready, showRainRadar, rainTileUrl]);
 
   // --- Tu posición -----------------------------------------------------------
   useEffect(() => {

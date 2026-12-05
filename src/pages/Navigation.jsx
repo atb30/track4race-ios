@@ -17,6 +17,7 @@ import {
 import { Link } from "react-router-dom";
 import { createPageUrl } from "@/utils";
 import MapView from "../components/navigation/MapView";
+import VectorMapView from "../components/navigation/VectorMapView";
 import ElevationProfile from "../components/navigation/ElevationProfile";
 import ElevationSegmentViewer from "../components/navigation/ElevationSegmentViewer";
 import WeatherPanel from "../components/navigation/WeatherPanel";
@@ -487,8 +488,36 @@ export default function Navigation() {
   const [lastLocationUpdate, setLastLocationUpdate] = useState(null);
   const [mapOrientation, setMapOrientation] = useState('north-up'); // 'north-up', 'heading-up', 'manual'
   const [followMode, setFollowMode] = useState(false); // CHANGED: Start with follow mode disabled
+  // Si el usuario mueve o amplía el mapa mientras le sigue, se deja de seguir
+  // para que pueda mirar; tras unos segundos sin tocarlo vuelve a seguirle.
+  const FOLLOW_RESUME_MS = 10000;
+  const followResumeTimerRef = useRef(null);
+  const resumeFollowAfterRef = useRef(false);
+  const cancelFollowResume = useCallback(() => {
+    if (followResumeTimerRef.current) window.clearTimeout(followResumeTimerRef.current);
+    followResumeTimerRef.current = null;
+  }, []);
+  const enableFollowMode = useCallback(() => {
+    cancelFollowResume();
+    resumeFollowAfterRef.current = false;
+    setFollowMode(true);
+  }, [cancelFollowResume]);
+  useEffect(() => () => cancelFollowResume(), [cancelFollowResume]);
+  const followModeRef = useRef(false);
+  useEffect(() => { followModeRef.current = followMode; }, [followMode]);
+  const resumeRunnerIdRef = useRef(null);
   const [trackedRunnerId, setTrackedRunnerId] = useState(null);
-  const [mapType, setMapType] = useState('google'); // 'google', 'satellite', 'hybrid', 'terrain', 'street'
+  const trackedRunnerIdRef = useRef(null);
+  useEffect(() => { trackedRunnerIdRef.current = trackedRunnerId; }, [trackedRunnerId]);
+  // 'vector' = mapa de calles vectorial (OpenFreeMap Liberty) que gira con el rumbo
+  // dejando los textos horizontales. Se recuerda entre sesiones.
+  const [mapType, setMapTypeState] = useState(() => {
+    try { return localStorage.getItem('track4race:map-type') || 'google'; } catch { return 'google'; }
+  }); // 'google', 'satellite', 'hybrid', 'terrain', 'street', 'vector'
+  const setMapType = useCallback((value) => {
+    setMapTypeState(value);
+    try { localStorage.setItem('track4race:map-type', value); } catch { /* almacenamiento no disponible */ }
+  }, []);
   const [mapInstance, setMapInstance] = useState(null); // New state for map instance
   const [manualRotation, setManualRotation] = useState(0); // New state for manual rotation angle
   const [isNetworkOnline, setIsNetworkOnline] = useState(() => typeof navigator === 'undefined' ? true : navigator.onLine);
@@ -1534,6 +1563,27 @@ export default function Navigation() {
     }
   };
 
+  const handleUserMapInteraction = useCallback(() => {
+    const wasFollowing = followModeRef.current || Boolean(trackedRunnerIdRef.current);
+    if (wasFollowing) {
+      resumeFollowAfterRef.current = true;
+      resumeRunnerIdRef.current = trackedRunnerIdRef.current || null;
+    }
+    setFollowMode(false);
+    setTrackedRunnerId(null);
+    if (!resumeFollowAfterRef.current) return;
+    // Cada gesto reinicia la cuenta: vuelve a seguir tras 10 s sin tocar el mapa.
+    cancelFollowResume();
+    followResumeTimerRef.current = window.setTimeout(() => {
+      followResumeTimerRef.current = null;
+      resumeFollowAfterRef.current = false;
+      // Vuelve a seguir a quien se seguía: un corredor concreto o tu posición.
+      if (resumeRunnerIdRef.current) setTrackedRunnerId(resumeRunnerIdRef.current);
+      else setFollowMode(true);
+      resumeRunnerIdRef.current = null;
+    }, FOLLOW_RESUME_MS);
+  }, [cancelFollowResume]);
+
   const handleMapReady = (map) => {
     // console.log("Map ready callback received");
     setMapInstance(map);
@@ -1632,7 +1682,7 @@ export default function Navigation() {
     }
     
     // El foco se fija sobre el punto más próximo del trazado y se valida contra Google.
-    const mapContainer = document.querySelector('.leaflet-container');
+    const mapContainer = document.querySelector('.leaflet-container, .t4r-vector-map');
     if (mapContainer && mapInstance) {
       const mapRect = mapContainer.getBoundingClientRect();
       
@@ -2463,7 +2513,7 @@ export default function Navigation() {
             <Button
               variant="ghost"
               size="icon"
-              onClick={() => setFollowMode(true)}
+              onClick={enableFollowMode}
               className={`h-7 w-7 sm:h-10 sm:w-10 rounded-full bg-white/90 backdrop-blur-sm text-slate-700 hover:text-slate-900 hover:bg-white shadow-lg border border-slate-200 ${followMode ? 'bg-blue-100 text-blue-700 border-blue-200' : ''}`}
               title={language === 'en' ? 'Center on my location' : 'Centrar en mi ubicación'}
             >
@@ -2556,6 +2606,31 @@ export default function Navigation() {
             </div>
           )}
 
+          {mapType === 'vector' ? (
+            // Mapa vectorial: gira él mismo (sin rotar el contenedor), así los
+            // textos se mantienen horizontales y tu posición va en el centro.
+            <div className="absolute inset-0">
+              <VectorMapView
+                key={`vector-${activeTrack.id}`}
+                gpxTrack={activeTrack}
+                currentPosition={mapPosition}
+                speedKmh={currentSpeed}
+                pois={showPois ? pois.filter((p) => !p.gpx_track_id || p.gpx_track_id === activeTrack?.id) : []}
+                poiTypes={poiTypes}
+                selectedPoint={selectedPoint}
+                showKmMarkers={showKmMarkers}
+                showRouteArrows={showRouteArrows}
+                runners={showRunners ? runners : []}
+                mapOrientation={mapOrientation}
+                manualRotation={manualRotation}
+                followUser={followMode || Boolean(trackedRunner)}
+                onMapInteraction={handleUserMapInteraction}
+                onMapReady={handleMapReady}
+                onMapVisible={() => setVisibleTrackId(activeTrack.id)}
+              />
+            </div>
+          ) : (
+          <>
           {/* This is a wrapper that will be rotated. It's oversized to prevent white corners. */}
           <div 
             className="absolute"
@@ -2577,7 +2652,7 @@ export default function Navigation() {
               runners={showRunners ? runners : []}
               mapOrientation={mapOrientation}
               followUser={followMode || Boolean(trackedRunner)}
-              onMapInteraction={() => { setFollowMode(false); setTrackedRunnerId(null); }}
+              onMapInteraction={handleUserMapInteraction}
               mapType={mapType}
               onMapReady={handleMapReady}
               key={activeTrack.id}
@@ -2590,6 +2665,9 @@ export default function Navigation() {
               onMapViewChange={() => {}}
             />
           </div>
+          </>
+          )}
+
           {/* Turn-by-turn Navigation Banner */}
           {showTurnByTurn && (
             <div className="absolute top-14 sm:top-16 left-1/2 transform -translate-x-1/2 z-[1003] w-[calc(100%_-_16px)] sm:w-[90vw] max-w-lg pointer-events-none">

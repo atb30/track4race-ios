@@ -62,6 +62,9 @@ export default function MapControlsBar({
             </Button>
           </DropdownMenuTrigger>
           <DropdownMenuContent className="bg-white border-slate-200 text-slate-800 z-[2001]" align="center">
+            <DropdownMenuItem onClick={() => setMapType('vector')} className="cursor-pointer focus:bg-slate-100 text-xs font-semibold">
+              {en ? 'Streets (rotates with heading)' : 'Calles (gira con el rumbo)'}{mapType === 'vector' ? ' ✓' : ''}
+            </DropdownMenuItem>
             <DropdownMenuItem onClick={() => setMapType('google')} className="cursor-pointer focus:bg-slate-100 text-xs">
               {en ? 'Roads' : 'Carreteras'}
             </DropdownMenuItem>
@@ -157,6 +160,9 @@ export default function MapControlsBar({
             </Button>
           </DropdownMenuTrigger>
           <DropdownMenuContent className="bg-white border-slate-200 text-slate-800 z-[2001]" align="center">
+            <DropdownMenuItem onClick={() => setMapType('vector')} className="cursor-pointer focus:bg-slate-100 text-xs font-semibold">
+              {en ? 'Streets (rotates with heading)' : 'Calles (gira con el rumbo)'}{mapType === 'vector' ? ' ✓' : ''}
+            </DropdownMenuItem>
             <DropdownMenuItem onClick={() => setMapType('google')} className="cursor-pointer focus:bg-slate-100 text-xs">
               {en ? 'Roads' : 'Carreteras'}
             </DropdownMenuItem>

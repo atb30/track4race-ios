@@ -9,6 +9,7 @@ import { useLanguage } from "@/lib/LanguageContext";
 
 import { base44 } from "@/api/base44Client";
 import { getStreetViewMetadata } from "@/functions/getStreetViewMetadata";
+import { createRunnerMotion } from "./runnerMotion.mjs";
 
 // Component to handle initial bounds fitting
 function InitialBoundsFitter({ gpxTrack }) {
@@ -899,6 +900,46 @@ export default function MapView({
     !isNaN(runner.longitude)
   );
 
+  // Marcadores de corredores que se crean una vez (clave estable, icono en
+  // caché) y se mueven con requestAnimationFrame: interpolación entre
+  // posiciones y avance sobre el GPX si faltan datos (runnerMotion.mjs).
+  const runnerMotionRef = useRef(null);
+  if (!runnerMotionRef.current) runnerMotionRef.current = createRunnerMotion();
+  const runnerMarkerRefs = useRef(new Map());
+  const runnerStartPositions = useRef(new Map());
+  const runnerIconCache = useRef(new Map());
+  useEffect(() => { runnerMotionRef.current.setTrack(gpxTrack?.waypoints || []); }, [gpxTrack?.waypoints]);
+  useEffect(() => {
+    runnerMotionRef.current.update(validRunners);
+    const ids = new Set(validRunners.map((runner) => runner.id));
+    for (const id of [...runnerStartPositions.current.keys()]) if (!ids.has(id)) runnerStartPositions.current.delete(id);
+  }, [validRunners]);
+  useEffect(() => {
+    let frame = 0;
+    const tick = () => {
+      if (runnerMarkerRefs.current.size) {
+        const now = performance.now();
+        for (const [id, marker] of runnerMarkerRefs.current) {
+          const p = runnerMotionRef.current.position(id, now);
+          if (p) marker.setLatLng([p.lat, p.lng]);
+        }
+      }
+      frame = requestAnimationFrame(tick);
+    };
+    frame = requestAnimationFrame(tick);
+    return () => cancelAnimationFrame(frame);
+  }, []);
+  const runnerStartPosition = (runner) => {
+    if (!runnerStartPositions.current.has(runner.id)) runnerStartPositions.current.set(runner.id, [runner.latitude, runner.longitude]);
+    return runnerStartPositions.current.get(runner.id);
+  };
+  const cachedRunnerIcon = (runner) => {
+    const name = runner.user_name || runner.device_name || 'Runner';
+    const key = `${runner.color}|${runner.is_online}|${name}`;
+    if (!runnerIconCache.current.has(key)) runnerIconCache.current.set(key, createRunnerIcon(runner.color, runner.is_online, name));
+    return runnerIconCache.current.get(key);
+  };
+
   // Process POIs to handle overlapping positions
   const processedPois = useMemo(() => {
     if (!showPois || !pois || pois.length === 0) return [];
@@ -1301,9 +1342,10 @@ export default function MapView({
             .map((runner, index) => {
             return (
               <Marker
-                key={`runner-${runner.id}-${index}`}
-                position={[runner.latitude, runner.longitude]}
-                icon={createRunnerIcon(runner.color, runner.is_online, runner.user_name || runner.device_name || 'Runner')}
+                key={`runner-${runner.id}`}
+                position={runnerStartPosition(runner)}
+                icon={cachedRunnerIcon(runner)}
+                ref={(marker) => { if (marker) runnerMarkerRefs.current.set(runner.id, marker); else runnerMarkerRefs.current.delete(runner.id); }}
               >
                 <Popup>
                   <div className="text-center">

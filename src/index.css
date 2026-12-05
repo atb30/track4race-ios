@@ -55,7 +55,8 @@ body {
   display: block !important;
   flex: 0 0 auto;
   margin-top: auto;
-  padding-bottom: calc(0.5rem + env(safe-area-inset-bottom, 0px)) !important;
+  /* La zona segura inferior ya la reserva .navigation-viewport: aquí no se suma otra vez. */
+  padding-bottom: 0.5rem !important;
   border-top: 1px solid #17496d;
   background: #ffffff;
   box-shadow: 0 -2px 10px rgb(9 40 68 / 18%);

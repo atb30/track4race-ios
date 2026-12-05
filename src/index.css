@@ -28,7 +28,7 @@ body {
 .routes-page {
   position: relative;
   height: 100%;
-  min-height: 100%;
+  min-height: 0;
   max-height: none;
   overflow-y: scroll;
   overflow-x: hidden;
@@ -77,7 +77,11 @@ body {
 
 .navigation-sidebar { position: relative !important; overflow-x: hidden !important; overflow-y: auto !important; -webkit-overflow-scrolling: touch; overscroll-behavior: contain; }
 .navigation-sidebar > .navigation-elevation-selector { z-index: 3000 !important; visibility: visible !important; opacity: 1 !important; }
-.navigation-sidebar .navigation-lists { overflow: hidden; min-height: 0; }
+/* Las listas (corredores, POIs) no se recortan: crecen con su contenido y es
+   la barra lateral entera la que hace scroll con el dedo. El selector del
+   perfil sigue pegado abajo. */
+.navigation-sidebar .navigation-lists { overflow: visible !important; flex: 1 0 auto !important; min-height: auto !important; }
+.navigation-sidebar { touch-action: pan-y; }
 
 .navigation-elevation-profile {
   /* Dentro de la columna del mapa: ocupa exactamente su ancho, sin cálculos
@@ -314,3 +318,8 @@ body {
 @media (max-width: 500px) and (orientation: portrait) {
   .navigation-map-left-controls { transform: scale(0.85); transform-origin: top left; }
 }
+
+/* Contenedor de las pantallas normales (rutas, gestión…): ocupa la pantalla
+   y hace scroll dentro, porque html/body no desplazan. */
+.app-shell { height: 100%; display: flex; flex-direction: column; }
+.app-shell > main { flex: 1 1 auto; min-height: 0; overflow-y: auto; -webkit-overflow-scrolling: touch; overscroll-behavior-y: contain; touch-action: pan-y; }

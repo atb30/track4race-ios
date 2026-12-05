@@ -12,7 +12,7 @@ import { useLanguage } from "./lib/LanguageContext";
 const AdminHeader = () => {
   const { language } = useLanguage();
   return (
-  <header className="ocean-chrome fixed top-0 left-0 right-0 z-50 border-b h-16 flex items-center px-4 sm:px-6">
+  <header className="ocean-chrome fixed top-0 left-0 right-0 z-50 border-b h-16 flex items-center px-4 sm:px-6" style={{ top: "env(safe-area-inset-top, 0px)", paddingLeft: "max(1rem, env(safe-area-inset-left, 0px))", paddingRight: "max(1rem, env(safe-area-inset-right, 0px))" }}>
     <div className="flex items-center justify-between w-full">
       <Link to={createPageUrl("Navigation")}>
         <Button variant="ghost" className="flex items-center gap-2 text-slate-700 hover:text-slate-900">
@@ -56,7 +56,7 @@ export default function Layout({ children }) {
   }
 
   return (
-    <div className="min-h-screen">
+    <div className="app-shell">
       {userRole === 'admin' && <AdminHeader />}
       <main className={userRole === 'admin' ? "pt-16" : ""}>
         {children}

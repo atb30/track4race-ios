@@ -295,24 +295,33 @@ async function functionsApi(req, res, user, name) {
     // las maniobras del mapa (rotondas con su número de salida incluido).
     const shape = resampleShape(points, 8);
     const chunks = splitShape(shape, 150000, 15000);
-    // En carrera las calles suelen estar cortadas: no penalizar sentidos únicos
-    // ni restricciones de giro, o el ajuste se desviará de la ruta marcada.
-    const costingOptions = costing === 'auto' ? { auto: { ignore_oneways: true, ignore_restrictions: true, ignore_access: true, ignore_closures: true } } : {};
+    // Primero con las reglas normales de circulación: así Valhalla cuenta bien
+    // las salidas de las rotondas (si se ignoran sentidos únicos o accesos,
+    // las calles que solo ENTRAN en la rotonda o los accesos de servicio se
+    // cuentan como salidas y dice "2.ª" cuando es la 1.ª). Solo si la traza no
+    // encaja (p. ej. carrera por calle cortada en sentido contrario) se repite
+    // ignorando sentidos únicos y restricciones.
+    const relaxedOptions = costing === 'auto' ? { auto: { ignore_oneways: true, ignore_restrictions: true, ignore_access: true, ignore_closures: true } } : null;
+    const traceChunk = async (chunk, costingOptions) => {
+      const remote = await fetch(`${valhallaUrl}/trace_route`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({
+        shape: chunk, costing, ...(costingOptions ? { costing_options: costingOptions } : {}), shape_match: 'map_snap',
+        trace_options: { search_radius: 30, gps_accuracy: 8, breakage_distance: 3000, interpolation_distance: 10 },
+        directions_options: { units: 'kilometers', language: 'es-ES' }, roundabout_exits: true,
+      }) });
+      return { ok: remote.ok, result: await remote.json() };
+    };
     try {
       const legs = [];
       let summary = null;
+      let relaxed = 0;
       for (const chunk of chunks) {
-        const remote = await fetch(`${valhallaUrl}/trace_route`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({
-          shape: chunk, costing, costing_options: costingOptions, shape_match: 'map_snap',
-          trace_options: { search_radius: 30, gps_accuracy: 8, breakage_distance: 3000, interpolation_distance: 10 },
-          directions_options: { units: 'kilometers', language: 'es-ES' }, roundabout_exits: true,
-        }) });
-        const result = await remote.json();
-        if (!remote.ok) return json(res, 502, { error: 'Valhalla no pudo ajustar la ruta al mapa', details: result });
-        legs.push(...(result.trip?.legs || []));
-        summary = result.trip?.summary || summary;
+        let attempt = await traceChunk(chunk, null);
+        if (!attempt.ok && relaxedOptions) { attempt = await traceChunk(chunk, relaxedOptions); relaxed += 1; }
+        if (!attempt.ok) return json(res, 502, { error: 'Valhalla no pudo ajustar la ruta al mapa', details: attempt.result });
+        legs.push(...(attempt.result.trip?.legs || []));
+        summary = attempt.result.trip?.summary || summary;
       }
-      return json(res, 200, { trip: { legs, summary, units: 'kilometers' }, engine: 'valhalla', mode: 'trace_route', chunks: chunks.length });
+      return json(res, 200, { trip: { legs, summary, units: 'kilometers' }, engine: 'valhalla', mode: 'trace_route', chunks: chunks.length, relaxedChunks: relaxed });
     } catch {
       return json(res, 503, { error: 'Motor Valhalla no disponible', fallback: true });
     }

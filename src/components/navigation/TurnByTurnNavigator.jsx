@@ -379,6 +379,10 @@ export default function TurnByTurnNavigator({ gpxTrack, currentPosition, current
         <span className="text-xs text-slate-300 flex items-center gap-1">
           <Flag className="w-3 h-3" />
           {language === 'en' ? 'Finish' : 'Meta'}
+          {/* Origen de las instrucciones: del mapa (Valhalla) o estimadas por la forma del GPX. */}
+          <span className={`ml-2 rounded px-1.5 py-0.5 text-[10px] font-semibold ${nextManeuver?.source === 'valhalla' ? 'bg-emerald-500/25 text-emerald-200' : 'bg-amber-500/25 text-amber-200'}`}>
+            {nextManeuver?.source === 'valhalla' ? (language === 'en' ? 'Map' : 'Mapa') : (language === 'en' ? 'Estimated' : 'Estimado')}
+          </span>
         </span>
         <span className="text-xs font-medium">
           {distanceToFinish < 1000 ? `${Math.round(distanceToFinish)} m` : `${(distanceToFinish / 1000).toFixed(1)} km`}

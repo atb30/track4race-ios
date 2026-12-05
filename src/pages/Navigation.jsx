@@ -552,9 +552,19 @@ export default function Navigation() {
     // is unavailable, navigation continues normally and Valhalla instructions
     // still use their independent local cache.
     cacheOfflineMap().catch(() => {});
-    const cacheKey = `mirat_valhalla_v2_${activeTrack.id}`; // v2: rutas de trace_route (las antiguas de /route no sirven)
+    // v3: rotondas contadas con las reglas normales de circulación. Las rutas
+    // guardadas caducan a los 7 días para recoger mejoras del mapa y del servidor.
+    const cacheKey = `mirat_valhalla_v3_${activeTrack.id}`;
     const cached = localStorage.getItem(cacheKey);
-    if (cached) { try { setValhallaRoute(JSON.parse(cached).route); } catch {} setValhallaStatus('cached'); return; }
+    if (cached) {
+      try {
+        const parsed = JSON.parse(cached);
+        if (parsed?.route && Date.now() - (parsed.savedAt || 0) < 7 * 24 * 3600 * 1000) {
+          setValhallaRoute(parsed.route); setValhallaStatus('cached'); return;
+        }
+      } catch { /* caché dañada: se vuelve a pedir */ }
+      localStorage.removeItem(cacheKey);
+    }
     let cancelled = false;
     setValhallaStatus('loading');
     requestReliableInstructions(activeTrack.waypoints, 'auto').then((result) => {

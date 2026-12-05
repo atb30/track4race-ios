@@ -19,6 +19,7 @@ import { Link } from "react-router-dom";
 import { createPageUrl } from "@/utils";
 import MapView from "../components/navigation/MapView";
 import VectorMapView from "../components/navigation/VectorMapView";
+import DraggablePanel from "../components/navigation/DraggablePanel";
 import ElevationProfile from "../components/navigation/ElevationProfile";
 import ElevationSegmentViewer from "../components/navigation/ElevationSegmentViewer";
 import WeatherPanel from "../components/navigation/WeatherPanel";
@@ -2651,9 +2652,14 @@ export default function Navigation() {
 
           {/* Turn-by-turn Navigation Banner */}
           {showTurnByTurn && (
-            <div className="absolute top-14 sm:top-16 left-1/2 transform -translate-x-1/2 z-[1003] w-[calc(100%_-_16px)] sm:w-[90vw] max-w-lg pointer-events-none">
+            // Se puede mover con el asa y cambiar de tamaño con la esquina para no tapar el mapa.
+            <DraggablePanel
+              storageKey="track4race:nav-panel-layout"
+              language={language}
+              className="absolute top-14 sm:top-16 left-1/2 transform -translate-x-1/2 z-[1003] w-[calc(100%_-_16px)] sm:w-[90vw] max-w-lg pointer-events-none"
+            >
               <TurnByTurnNavigator gpxTrack={activeTrack} currentPosition={currentPosition} currentSpeed={currentSpeed} isOffTrack={isOffTrack} remoteRoute={valhallaRoute} language={language} />
-            </div>
+            </DraggablePanel>
           )}
 
           {/* Elevation Profile - RESPONSIVE HEIGHT */}

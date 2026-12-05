@@ -3,6 +3,7 @@ import fs from 'node:fs';
 import http from 'node:http';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { applyRoundaboutExits, computeRoundaboutExits } from './roundaboutExits.mjs';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 // Carga un .env sencillo sin introducir otra dependencia en el servidor.
@@ -335,7 +336,17 @@ async function functionsApi(req, res, user, name) {
           if (closer) { best = alternative; usedRelaxed = true; relaxed += 1; }
         }
         if (!best.ok) return json(res, 502, { error: 'Valhalla no pudo ajustar la ruta al mapa', details: best.result });
-        legs.push(...best.result.trip.legs.map((leg) => ({ ...leg, relaxed: usedRelaxed })));
+        // Salidas de rotonda contadas en el sentido del GPX (ver roundaboutExits.mjs).
+        // Si falla, se quedan las de Valhalla.
+        let roundabouts = [];
+        try {
+          const attrsResponse = await fetch(`${valhallaUrl}/trace_attributes`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({
+            shape: chunk, costing, ...(usedRelaxed && relaxedOptions ? { costing_options: relaxedOptions } : {}), shape_match: 'map_snap',
+            trace_options: { search_radius: 30, gps_accuracy: 8, breakage_distance: 3000, interpolation_distance: 10 },
+          }) });
+          if (attrsResponse.ok) roundabouts = computeRoundaboutExits(await attrsResponse.json(), { legal: !usedRelaxed });
+        } catch { /* sin recuento propio */ }
+        legs.push(...best.result.trip.legs.map((leg) => applyRoundaboutExits({ ...leg, relaxed: usedRelaxed }, roundabouts)));
         summary = best.result.trip.summary || summary;
       }
       return json(res, 200, { trip: { legs, summary, units: 'kilometers' }, engine: 'valhalla', mode: 'trace_route', chunks: chunks.length, relaxedChunks: relaxed });

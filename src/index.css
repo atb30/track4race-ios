@@ -11,24 +11,31 @@
   height: var(--app-vh, 100dvh);
   min-height: 0;
   max-height: 100dvh;
-  padding-bottom: env(safe-area-inset-bottom, 0px);
+  /* La app ocupa toda la pantalla (viewport-fit=cover + contentInset never);
+     estas zonas libres evitan la muesca, la isla y la barra de inicio. */
+  padding: env(safe-area-inset-top, 0px) env(safe-area-inset-right, 0px) env(safe-area-inset-bottom, 0px) env(safe-area-inset-left, 0px);
   box-sizing: border-box;
   overflow: hidden;
   overscroll-behavior: none;
 }
 
 html, body, #root { width: 100%; height: 100%; overflow: hidden; }
+/* Resto de pantallas: mismo margen de seguridad en iPhone (vertical y horizontal). */
+body {
+  box-sizing: border-box;
+  padding: env(safe-area-inset-top, 0px) env(safe-area-inset-right, 0px) env(safe-area-inset-bottom, 0px) env(safe-area-inset-left, 0px);
+}
 .routes-page {
   position: relative;
-  height: 100dvh;
-  min-height: 100dvh;
+  height: 100%;
+  min-height: 100%;
   max-height: none;
   overflow-y: scroll;
   overflow-x: hidden;
   overscroll-behavior-y: contain;
   -webkit-overflow-scrolling: touch;
   touch-action: pan-y;
-  padding-bottom: max(2rem, env(safe-area-inset-bottom, 0px));
+  padding-bottom: 2rem;
 }
 @supports (height: 100svh) {
   .navigation-viewport { min-height: 100svh; }
@@ -72,14 +79,15 @@ html, body, #root { width: 100%; height: 100%; overflow: hidden; }
 .navigation-sidebar .navigation-lists { overflow: hidden; min-height: 0; }
 
 .navigation-elevation-profile {
-  position: fixed !important;
+  /* Dentro de la columna del mapa: ocupa exactamente su ancho, sin cálculos
+     que dependan del ancho de la barra lateral. */
+  position: absolute !important;
   left: 0;
+  right: 0;
   bottom: 0;
-  width: calc(100vw - clamp(190px, 28vw, 320px) - 16px) !important;
+  width: auto !important;
   height: clamp(120px, 24vh, 240px) !important;
-  max-height: calc(100dvh - env(safe-area-inset-bottom, 0px));
-  z-index: 9999;
-  zoom: 1 !important;
+  z-index: 1001;
 }
 
 /* Street View lives in the upper map area so it never covers the elevation
@@ -136,12 +144,12 @@ html, body, #root { width: 100%; height: 100%; overflow: hidden; }
   .navigation-controls-bar .controls-items > button { height: 25px; padding: 0 1px; font-size: 8px; overflow: hidden; white-space: nowrap; }
 }
 @media (max-width: 760px) {
-  .navigation-controls-bar .controls-items { grid-template-columns: repeat(4, minmax(60px, 1fr)); }
+  .navigation-controls-bar .controls-items { grid-template-columns: repeat(3, minmax(0, 1fr)) !important; }
 }
 @media (max-width: 640px) {
   .navigation-sidebar { position: relative; }
 
-.navigation-elevation-profile { width: calc(100vw - min(48vw, 240px)) !important; height: clamp(100px, 21vh, 180px) !important; }
+.navigation-elevation-profile { height: clamp(100px, 21vh, 180px) !important; }
 }
 .navigation-viewport > .ocean-chrome,
 .navigation-sidebar > :not(.flex-1) { flex-shrink: 0; }
@@ -174,7 +182,7 @@ html, body, #root { width: 100%; height: 100%; overflow: hidden; }
   .navigation-sidebar .navigation-lists button { height: 26px; }
   .navigation-sidebar { position: relative; }
 
-.navigation-elevation-profile { width: calc(100vw - clamp(190px, 30vw, 320px)) !important; }
+
 }
 
 /* Océano: presentation only. Map tiles and severity colours are untouched. */
@@ -292,3 +300,16 @@ html, body, #root { width: 100%; height: 100%; overflow: hidden; }
 
 
 
+
+/* ---- iPhone ------------------------------------------------------------
+   Pantallas bajas (iPhone en horizontal): controles más compactos para que
+   no se monten sobre el perfil de altimetría. */
+@media (max-height: 500px) and (orientation: landscape) {
+  .navigation-controls-bar .controls-items { grid-template-columns: repeat(5, minmax(0, 1fr)) !important; }
+  .navigation-map-left-controls { top: 3.75rem !important; transform: scale(0.78); transform-origin: top left; }
+  .navigation-elevation-profile { height: clamp(110px, 34vh, 160px) !important; }
+}
+/* iPhone en vertical: columna del mapa estrecha. */
+@media (max-width: 500px) and (orientation: portrait) {
+  .navigation-map-left-controls { transform: scale(0.85); transform-origin: top left; }
+}

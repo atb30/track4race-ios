@@ -1,11 +1,12 @@
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import maplibregl from "maplibre-gl";
 import "maplibre-gl/dist/maplibre-gl.css";
-import { base44 } from "@/api/base44Client";
 import { getStreetViewMetadata } from "@/functions/getStreetViewMetadata";
 import { bearingBetween, normalizeBearing, pointAtDistance, smoothHeading, targetHeading } from "./mapHeading.mjs";
 import { createRunnerMotion } from "./runnerMotion.mjs";
 import { PROTOCOL, buildLocalStyle, getStyleBundle, protocolHandler } from "@/lib/offlineTiles.mjs";
+import { useRainForecast } from "@/lib/useRainForecast";
+import RainTimeline from "./RainTimeline";
 
 let offlineProtocolReady = false;
 function ensureOfflineProtocol() {
@@ -450,32 +451,65 @@ export default function VectorMapView({
     }
   }, [ready, showWindArrows, windData?.speedKmh, windData?.direction, waypoints, gpxTrack?.total_distance]);
 
-  // --- Radar de lluvia (OpenWeatherMap, misma capa que el mapa clásico) -------
-  const [rainTileUrl, setRainTileUrl] = useState(null);
+  // --- Previsión de lluvia animada (Open-Meteo) -------------------------------
+  // Con "Lluvia" activado se pinta en azul, según la intensidad, la lluvia
+  // prevista alrededor de la ruta para ahora y las próximas 2 horas en franjas
+  // de 30 minutos, en bucle. Los tramos de la ruta que se mojan en cada franja
+  // se marcan con un halo azul oscuro.
+  const rain = useRainForecast(waypoints, showRainRadar);
+  const [rainStep, setRainStep] = useState(0);
+  const [rainPlaying, setRainPlaying] = useState(true);
+  const frameCount = rain.frames.length;
+  useEffect(() => { if (showRainRadar) { setRainStep(0); setRainPlaying(true); } }, [showRainRadar]);
   useEffect(() => {
-    if (!showRainRadar || rainTileUrl) return undefined;
-    let cancelled = false;
-    base44.functions.invoke("getOpenWeatherApiKey")
-      .then((response) => {
-        const apiKey = response?.data?.apiKey;
-        if (!cancelled && apiKey) setRainTileUrl(`https://tile.openweathermap.org/map/precipitation_new/{z}/{x}/{y}.png?appid=${apiKey}`);
-      })
-      .catch((error) => console.warn("Radar de lluvia no disponible:", error?.message || error));
-    return () => { cancelled = true; };
-  }, [showRainRadar, rainTileUrl]);
+    if (!showRainRadar || !rainPlaying || frameCount < 2) return undefined;
+    // Un poco más de pausa en la última franja antes de volver a empezar.
+    const delay = rainStep === frameCount - 1 ? 2200 : 1100;
+    const timer = window.setTimeout(() => setRainStep((s) => (s + 1) % frameCount), delay);
+    return () => window.clearTimeout(timer);
+  }, [showRainRadar, rainPlaying, rainStep, frameCount]);
 
   useEffect(() => {
     const map = mapRef.current;
     if (!ready || !map) return;
-    if (!map.getSource("t4r-rain") && rainTileUrl) {
-      map.addSource("t4r-rain", { type: "raster", tiles: [rainTileUrl], tileSize: 256, maxzoom: 18 });
-      map.addLayer({
-        id: "t4r-rain", type: "raster", source: "t4r-rain",
-        paint: { "raster-opacity": 0.85, "raster-saturation": 0.8, "raster-contrast": 0.35, "raster-brightness-min": 0.1 },
-      }, map.getLayer("t4r-circles") ? "t4r-circles" : (map.getLayer("t4r-route-casing") ? "t4r-route-casing" : undefined));
+    const visible = showRainRadar && frameCount > 0;
+    const grid = rain.forecast?.grid;
+    const step = Math.min(rainStep, Math.max(0, frameCount - 1));
+    if (visible && grid) {
+      const coordinates = [[grid.west, grid.north], [grid.east, grid.north], [grid.east, grid.south], [grid.west, grid.south]];
+      const url = rain.frames[step];
+      const source = map.getSource("t4r-rainfc");
+      if (!source) {
+        map.addSource("t4r-rainfc", { type: "image", url, coordinates });
+        map.addLayer({
+          id: "t4r-rainfc", type: "raster", source: "t4r-rainfc",
+          paint: { "raster-opacity": 0.82, "raster-fade-duration": 0, "raster-resampling": "linear" },
+        }, map.getLayer("t4r-circles") ? "t4r-circles" : (map.getLayer("t4r-route-casing") ? "t4r-route-casing" : undefined));
+      } else {
+        source.updateImage({ url, coordinates });
+      }
+      const features = rain.wet.filter((w) => w.step === step && w.points.length > 1).map((w) => ({
+        type: "Feature", properties: { mmh: w.maxMmh }, geometry: { type: "LineString", coordinates: w.points },
+      }));
+      const data = { type: "FeatureCollection", features };
+      if (!map.getSource("t4r-rainwet")) {
+        map.addSource("t4r-rainwet", { type: "geojson", data });
+        map.addLayer({
+          id: "t4r-rainwet", type: "line", source: "t4r-rainwet",
+          layout: { "line-join": "round", "line-cap": "round" },
+          paint: {
+            "line-width": 15, "line-opacity": 0.85,
+            "line-color": ["step", ["get", "mmh"], "#38bdf8", 1, "#2563eb", 5, "#1e3a8a", 10, "#4c1d95"],
+          },
+        }, map.getLayer("t4r-route-casing") ? "t4r-route-casing" : undefined);
+      } else {
+        map.getSource("t4r-rainwet").setData(data);
+      }
     }
-    if (map.getLayer("t4r-rain")) map.setLayoutProperty("t4r-rain", "visibility", showRainRadar ? "visible" : "none");
-  }, [ready, showRainRadar, rainTileUrl]);
+    for (const id of ["t4r-rainfc", "t4r-rainwet"]) {
+      if (map.getLayer(id)) map.setLayoutProperty(id, "visibility", visible ? "visible" : "none");
+    }
+  }, [ready, showRainRadar, rain.frames, rain.wet, rain.forecast, rainStep, frameCount]);
 
   // --- Tu posición -----------------------------------------------------------
   useEffect(() => {
@@ -626,6 +660,16 @@ export default function VectorMapView({
           No hay mapa guardado en este dispositivo y no hay conexión. Abre la ruta una vez con cobertura para descargarla.
         </div>
       )}
+      {showRainRadar && (
+        <RainTimeline
+          rain={rain}
+          step={Math.min(rainStep, Math.max(0, frameCount - 1))}
+          playing={rainPlaying}
+          onStep={(i) => { setRainPlaying(false); setRainStep(i); }}
+          onTogglePlay={() => setRainPlaying((p) => !p)}
+          className={profileVisible ? "t4r-rain-over-profile" : "bottom-8"}
+        />
+      )}
       {onStreetViewOpen && (
         <img
           ref={pegmanRef}
@@ -639,9 +683,9 @@ export default function VectorMapView({
         />
       )}
       <style>{`.t4r-vector-marker{cursor:pointer;line-height:0}.t4r-vector-map .maplibregl-ctrl-attrib{font-size:10px}
-        .t4r-pegman-over-profile{bottom:calc(clamp(120px, 24vh, 240px) + 8px)}
-        @media (max-width:640px){.t4r-pegman-over-profile{bottom:calc(clamp(100px, 21vh, 180px) + 8px)}}
-        @media (max-height:500px) and (orientation:landscape){.t4r-pegman-over-profile{bottom:calc(clamp(110px, 34vh, 160px) + 6px)}}`}</style>
+        .t4r-pegman-over-profile,.t4r-rain-over-profile{bottom:calc(clamp(120px, 24vh, 240px) + 8px)}
+        @media (max-width:640px){.t4r-pegman-over-profile,.t4r-rain-over-profile{bottom:calc(clamp(100px, 21vh, 180px) + 8px)}}
+        @media (max-height:500px) and (orientation:landscape){.t4r-pegman-over-profile,.t4r-rain-over-profile{bottom:calc(clamp(110px, 34vh, 160px) + 6px)}}`}</style>
     </div>
   );
 }

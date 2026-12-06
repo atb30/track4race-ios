@@ -571,6 +571,15 @@ export default function Navigation() {
   const [listsSplit, setListsSplit] = useState(() => {
     try { const v = Number(localStorage.getItem('track4race:lists-split')); return v >= 0.15 && v <= 0.85 ? v : 0.5; } catch { return 0.5; }
   });
+  // Corredores en ruta plegable: en carreras sin seguimiento deja todo el
+  // alto para los POIs. Se recuerda en el dispositivo.
+  const [runnersCollapsed, setRunnersCollapsed] = useState(() => {
+    try { return localStorage.getItem('track4race:runners-collapsed') === '1'; } catch { return false; }
+  });
+  const toggleRunnersCollapsed = () => setRunnersCollapsed((value) => {
+    try { localStorage.setItem('track4race:runners-collapsed', value ? '0' : '1'); } catch { /* sin almacenamiento */ }
+    return !value;
+  });
   const listsRef = useRef(null);
   const splitDragRef = useRef(null);
   const lastSplitTapRef = useRef(0);
@@ -2821,13 +2830,20 @@ export default function Navigation() {
 
             {/* Runners on Track Section - RESPONSIVE TEXT */}
             {/* Corredores: alto ajustable con la barra divisoria y scroll propio. */}
-            <div className="flex flex-col min-h-0 flex-none" style={{ height: `${listsSplit * 100}%` }}>
-              <div className="bg-slate-100 p-1 sm:p-2 border-b border-slate-800">
+            <div className="flex flex-col min-h-0 flex-none" style={runnersCollapsed ? undefined : { height: `${listsSplit * 100}%` }}>
+              <div className={`bg-slate-100 p-1 sm:p-2 ${runnersCollapsed ? '' : 'border-b border-slate-800'}`}>
                  <h3 className="text-xs text-slate-500 uppercase font-semibold tracking-wider flex items-center justify-between gap-2">
-                  <span className="flex items-center gap-2">
-                  <ChevronRight className="w-3 h-3 sm:w-4 sm:h-4"/>
+                  <button
+                    type="button"
+                    onClick={toggleRunnersCollapsed}
+                    aria-expanded={!runnersCollapsed}
+                    title={runnersCollapsed ? (language === 'en' ? 'Show runners' : 'Mostrar corredores') : (language === 'en' ? 'Hide runners' : 'Ocultar corredores')}
+                    className="flex min-h-[32px] flex-1 items-center gap-2 text-left uppercase tracking-wider"
+                  >
+                  <ChevronRight className={`w-3 h-3 sm:w-4 sm:h-4 transition-transform ${runnersCollapsed ? '' : 'rotate-90'}`}/>
                   {language === 'en' ? 'Runners on Route' : 'Corredores en Ruta'}
-                  </span>
+                  {runnersCollapsed && runnersOnTrack.length > 0 && <span className="rounded-full bg-[#E3ECF8] px-1.5 py-0.5 text-[10px] normal-case tracking-normal text-[#0F3D7A]">{runnersOnTrack.length}</span>}
+                  </button>
                   <span className="flex flex-col items-end leading-tight">
                     <span className={isNetworkOnline ? 'text-green-600 text-[10px]' : 'text-red-600 text-[10px]'}>{isNetworkOnline ? '● online' : '● offline'}</span>
                     {/* Estado del mapa guardado para usar sin cobertura */}
@@ -2840,7 +2856,7 @@ export default function Navigation() {
                   </span>
                 </h3>
               </div>
-              {runnersOnTrack.length === 0 ? (
+              {runnersCollapsed ? null : runnersOnTrack.length === 0 ? (
                 <div className="text-center text-slate-500 py-2 sm:py-4 text-xs">
                   {language === 'en' ? 'Waiting for runners...' : 'Esperando corredores...'}
                 </div>
@@ -2885,7 +2901,7 @@ export default function Navigation() {
             </div>
 
             {/* Barra divisoria: arrastra para repartir el alto; doble toque, mitad y mitad. */}
-            <div
+            {!runnersCollapsed && <div
               role="separator"
               aria-orientation="horizontal"
               aria-label={language === 'en' ? 'Drag to resize lists' : 'Arrastra para cambiar el tamaño de las listas'}
@@ -2897,7 +2913,7 @@ export default function Navigation() {
               onPointerCancel={onSplitPointerUp}
             >
               <span className="h-1 w-10 rounded-full bg-slate-500" />
-            </div>
+            </div>}
 
             {/* POIs Section - RESPONSIVE */}
             <div className="flex flex-col min-h-0 flex-1">

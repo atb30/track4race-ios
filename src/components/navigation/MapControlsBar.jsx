@@ -111,6 +111,8 @@ export default function MapControlsBar({
 
       {/* iPad / escritorio: todas las capas en una barra */}
       <div className="controls-items hidden lg:flex items-center gap-1 rounded-2xl border border-slate-200 bg-white/95 p-1 shadow-lg backdrop-blur-sm">
+        {/* Capas: se deslizan si algún día no caben; Navegación queda siempre a la vista. */}
+        <div className="t4r-chips flex min-w-0 flex-1 items-center gap-1">
         <DropdownMenu>
           <DropdownMenuTrigger asChild>
             <Button variant="ghost" size="sm" className="h-9 px-3 rounded-xl bg-[#0F3D7A] text-white hover:bg-[#0B2F5E] hover:text-white flex items-center gap-1.5 text-xs font-semibold">
@@ -132,7 +134,7 @@ export default function MapControlsBar({
           <BarChart3 className="w-3.5 h-3.5" /><span>{en ? 'Profile' : 'Perfil'}</span>
         </Button>
         <Button variant="ghost" size="sm" onClick={() => setShowRunners(!showRunners)} className={chip(showRunners)} title={en ? 'Runners on the map' : 'Corredores en el mapa'}>
-          <Users className="w-3.5 h-3.5" /><span>{en ? 'Runner GPS' : 'GPS corredores'}</span>
+          <Users className="w-3.5 h-3.5" /><span>GPS</span>
         </Button>
         <Button variant="ghost" size="sm" onClick={() => setShowWindArrowsOnMap(!showWindArrowsOnMap)} className={chip(showWindArrowsOnMap)} title={en ? 'Wind on the map' : 'Viento en el mapa'}>
           <Wind className="w-3.5 h-3.5" /><span>{en ? 'Wind' : 'Viento'}</span>
@@ -141,10 +143,10 @@ export default function MapControlsBar({
           <CloudRain className="w-3.5 h-3.5" /><span>{en ? 'Rain' : 'Lluvia'}</span>
         </Button>
         <Button variant="ghost" size="sm" onClick={() => setShowRouteArrows(!showRouteArrows)} className={chip(showRouteArrows)} title={en ? 'Route arrows' : 'Flechas de dirección'}>
-          <ArrowRight className="w-3.5 h-3.5" /><span>{en ? 'Route arrows' : 'Flechas ruta'}</span>
+          <ArrowRight className="w-3.5 h-3.5" /><span>{en ? 'Arrows' : 'Flechas'}</span>
         </Button>
-        <span className="flex-1" />
-        <Button variant="ghost" size="sm" onClick={() => setShowTurnByTurn(!showTurnByTurn)} className={chip(showTurnByTurn, true)} title={en ? 'Turn-by-turn navigation' : 'Navegación paso a paso'}>
+        </div>
+        <Button variant="ghost" size="sm" onClick={() => setShowTurnByTurn(!showTurnByTurn)} className={`${chip(showTurnByTurn, true)} shrink-0`} title={en ? 'Turn-by-turn navigation' : 'Navegación paso a paso'}>
           <NavIcon className="w-3.5 h-3.5" /><span>{en ? 'Navigation' : 'Navegación'}</span>
         </Button>
       </div>

@@ -127,16 +127,22 @@ body {
    desliza en horizontal si no cabe; en pantallas estrechas solo iconos. */
 .navigation-controls-bar { left: 0; transform: none !important; width: 100% !important; max-width: none !important; padding: 0 8px; box-sizing: border-box; overflow: visible; }
 .navigation-controls-bar > .lg\:hidden { display: none !important; }
-.navigation-controls-bar .controls-items { display: flex !important; flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; -webkit-overflow-scrolling: touch; }
-.navigation-controls-bar .controls-items::-webkit-scrollbar { display: none; }
-.navigation-controls-bar .controls-items > * { flex: 0 0 auto; }
+.navigation-controls-bar .controls-items { display: flex !important; flex-wrap: nowrap; }
+.navigation-controls-bar .t4r-chips { overflow-x: auto; scrollbar-width: none; -webkit-overflow-scrolling: touch; }
+.navigation-controls-bar .t4r-chips::-webkit-scrollbar { display: none; }
+.navigation-controls-bar .t4r-chips > * { flex: 0 0 auto; }
+.navigation-controls-bar .controls-items button { height: 32px; padding: 0 9px; gap: 5px; font-size: 12px; }
 @media (max-width: 1100px) {
-  .navigation-controls-bar .controls-items > button { height: 32px; padding: 0 8px; font-size: 11px; }
+  .navigation-controls-bar .controls-items button { padding: 0 7px; font-size: 11px; gap: 4px; }
+}
+@media (max-width: 900px) {
+  .navigation-controls-bar .t4r-chips .t4r-chip svg { display: none; }
 }
 @media (max-width: 760px) {
   .navigation-controls-bar .controls-items .t4r-chip > span { display: none; }
-  .navigation-controls-bar .controls-items > button { padding: 0 9px; }
+  .navigation-controls-bar .t4r-chips .t4r-chip svg { display: inline; }
 }
+.navigation-lists > div:first-child + div:last-child { margin-top: 6px; }
 @media (max-width: 640px) {
   .navigation-sidebar { position: relative; }
 

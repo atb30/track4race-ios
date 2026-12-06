@@ -2312,19 +2312,7 @@ export default function Navigation() {
                 <option value="es">{t.spanish}</option><option value="en">{t.english}</option>
               </select>
               {/* START/FINISH BUTTONS - RESPONSIVE */}
-              <Button
-                variant="outline"
-                size="sm"
-                onClick={captureQuickPoi}
-                disabled={!currentPosition || isOffTrack || poiTypes.length === 0}
-                className="t4r-primary flex items-center gap-1 sm:gap-2 px-2 sm:px-3"
-                title={!currentPosition ? 'Esperando una posición GPS' : isOffTrack ? 'Debes estar sobre la ruta para añadir el POI' : 'Memorizar este PK y añadir un POI'}
-              >
-                <Plus className="h-3 w-3 sm:h-4 sm:w-4" />
-                <MapPin className="h-3 w-3 sm:h-4 sm:w-4" />
-                <span className="hidden sm:inline">{t.addPoi}</span>
-                <span className="text-xs sm:hidden">POI</span>
-              </Button>
+              {/* "+ POI" va ahora en la barra de capas, junto a Navegación (modo navegación). */}
               {startPoint && (
                 <a href={startNavUrl} target="_blank" rel="noopener noreferrer">
                   <Button variant="outline" size="sm" className="flex items-center gap-1 sm:gap-2 border-blue-200 bg-blue-50/50 hover:bg-blue-100 text-blue-700 hover:text-blue-800 px-2 sm:px-3">
@@ -2562,6 +2550,10 @@ export default function Navigation() {
             setShowRouteArrows={setShowRouteArrows}
             showTurnByTurn={showTurnByTurn}
             setShowTurnByTurn={setShowTurnByTurn}
+            onAddPoi={captureQuickPoi}
+            addPoiDisabled={!currentPosition || isOffTrack || poiTypes.length === 0}
+            addPoiTitle={!currentPosition ? (language === 'en' ? 'Waiting for a GPS position' : 'Esperando una posición GPS') : isOffTrack ? (language === 'en' ? 'You must be on the route to add the POI' : 'Debes estar sobre la ruta para añadir el POI') : (language === 'en' ? 'Save this km point and add a POI' : 'Memorizar este PK y añadir un POI')}
+            addPoiLabel={t.addPoi}
           />
           
           {/* Left Controls - RESPONSIVE */}

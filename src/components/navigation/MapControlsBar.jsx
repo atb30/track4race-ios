@@ -6,7 +6,7 @@ import {
   DropdownMenuItem,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
-import { MapPin, Layers, ChevronDown, Settings, Milestone, BarChart3, Users, Wind, ArrowRight, Check, CloudRain, Navigation as NavIcon } from "lucide-react";
+import { Plus, MapPin, Layers, ChevronDown, Settings, Milestone, BarChart3, Users, Wind, ArrowRight, Check, CloudRain, Navigation as NavIcon } from "lucide-react";
 import { useLanguage } from "@/lib/LanguageContext";
 
 export default function MapControlsBar({
@@ -18,7 +18,8 @@ export default function MapControlsBar({
   showRunners, setShowRunners,
   showWindArrowsOnMap, setShowWindArrowsOnMap,
   showRouteArrows, setShowRouteArrows,
-  showTurnByTurn, setShowTurnByTurn
+  showTurnByTurn, setShowTurnByTurn,
+  onAddPoi, addPoiDisabled = false, addPoiTitle, addPoiLabel
 }) {
   const { language } = useLanguage(); const en = language === 'en';
   // Tema Track4Race: fichas en una sola barra blanca. Activas en azul claro,
@@ -146,6 +147,12 @@ export default function MapControlsBar({
           <ArrowRight className="w-3.5 h-3.5" /><span>{en ? 'Arrows' : 'Flechas'}</span>
         </Button>
         </div>
+        {/* Añadir POI: solo en modo navegación, entre las capas y Navegación */}
+        {showTurnByTurn && onAddPoi && (
+          <Button variant="ghost" size="sm" onClick={onAddPoi} disabled={addPoiDisabled} title={addPoiTitle} className="t4r-addpoi shrink-0 h-9 px-3 rounded-xl border-0 flex items-center gap-1.5 text-xs font-semibold bg-[#0F3D7A] text-white hover:bg-[#0B2F5E] hover:text-white disabled:bg-[#9DB2CF] disabled:opacity-100">
+            <Plus className="w-3.5 h-3.5" /><span>{addPoiLabel || (en ? 'Add POI' : 'Añadir POI')}</span>
+          </Button>
+        )}
         <Button variant="ghost" size="sm" onClick={() => setShowTurnByTurn(!showTurnByTurn)} className={`${chip(showTurnByTurn, true)} shrink-0`} title={en ? 'Turn-by-turn navigation' : 'Navegación paso a paso'}>
           <NavIcon className="w-3.5 h-3.5" /><span>{en ? 'Navigation' : 'Navegación'}</span>
         </Button>

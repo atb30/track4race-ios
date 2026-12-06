@@ -19,10 +19,12 @@ jobs:
       - name: Tests del servidor
         run: node --test server/*.test.mjs server/test/*.test.mjs
       - name: Tests de la app
-        run: node --test src/components/navigation/*.test.mjs
+        run: node --test src/components/navigation/*.test.mjs src/lib/*.test.mjs
       - name: Navegadores para la prueba de extremo a extremo
         run: |
           python3 -m pip install --quiet playwright
           python3 -m playwright install --with-deps chromium webkit
       - name: SSE en Chromium y WebKit (motor de WKWebView)
         run: python3 scripts/e2e/live_sse_browser.py chromium webkit
+      - name: Mapa sin cobertura en Chromium y WebKit
+        run: python3 scripts/e2e/offline_map_browser.py chromium webkit

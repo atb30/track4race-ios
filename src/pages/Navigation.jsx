@@ -33,7 +33,7 @@ import NavigationLoadingScreen from "../components/navigation/NavigationLoadingS
 import ClimbExplorer from "../components/navigation/ClimbExplorer";
 import QuickPoiDialog from "../components/navigation/QuickPoiDialog";
 import { requestReliableInstructions } from "../lib/navigationEngine";
-import { cacheOfflineMap } from "../lib/offlineMapStore";
+import { downloadRoutePack, getRoutePackStatus, requestPersistentStorage } from "../lib/offlineTiles.mjs";
 import { useLanguage } from "../lib/LanguageContext";
 import OrientationWarning from "../components/common/OrientationWarning";
 import AdminMenu from "../components/common/AdminMenu";
@@ -547,13 +547,37 @@ export default function Navigation() {
     } catch { /* audio is optional */ }
   }, [nearbyPois]);
 
+  // Mapa sin cobertura: al abrir un track se descarga y se guarda en el móvil
+  // el mapa de toda su zona (recorrido + varios km alrededor). Se reanuda solo
+  // al recuperar la conexión si quedó a medias.
+  const [offlineMapStatus, setOfflineMapStatus] = useState({ state: 'idle', done: 0, total: 0 });
+  useEffect(() => {
+    if (!activeTrack?.id || !activeTrack?.waypoints?.length) return undefined;
+    let cancelled = false;
+    const controller = new AbortController();
+    (async () => {
+      const previous = await getRoutePackStatus(activeTrack.id).catch(() => null);
+      if (cancelled) return;
+      if (previous?.complete) { setOfflineMapStatus({ state: 'ready', done: previous.total, total: previous.total }); return; }
+      if (!isNetworkOnline) { setOfflineMapStatus({ state: previous ? 'partial' : 'missing', done: 0, total: previous?.total || 0 }); return; }
+      requestPersistentStorage();
+      setOfflineMapStatus({ state: 'downloading', done: 0, total: 0 });
+      try {
+        const result = await downloadRoutePack(activeTrack.id, activeTrack.waypoints, {
+          signal: controller.signal,
+          onProgress: ({ done, total }) => { if (!cancelled) setOfflineMapStatus({ state: 'downloading', done, total }); },
+        });
+        if (!cancelled) setOfflineMapStatus({ state: result.complete ? 'ready' : 'partial', done: result.total - result.failed, total: result.total });
+      } catch {
+        if (!cancelled) setOfflineMapStatus({ state: 'partial', done: 0, total: 0 });
+      }
+    })();
+    return () => { cancelled = true; controller.abort(); };
+  }, [activeTrack?.id, activeTrack?.waypoints, isNetworkOnline]);
+
   // Prepara las instrucciones al cargar el track y las deja disponibles sin cobertura.
   useEffect(() => {
     if (!activeTrack?.id || !activeTrack?.waypoints?.length) return;
-    // Pre-cache the regional PMTiles package opportunistically. If the server
-    // is unavailable, navigation continues normally and Valhalla instructions
-    // still use their independent local cache.
-    cacheOfflineMap().catch(() => {});
     // v6: salidas legales contadas en el sentido del GPX, rotonda activa hasta salir. Las rutas
     // guardadas caducan a los 7 días para recoger mejoras del mapa y del servidor.
     const cacheKey = `mirat_valhalla_v6_${activeTrack.id}`;
@@ -561,7 +585,9 @@ export default function Navigation() {
     if (cached) {
       try {
         const parsed = JSON.parse(cached);
-        if (parsed?.route && Date.now() - (parsed.savedAt || 0) < 7 * 24 * 3600 * 1000) {
+        // Sin conexión se usan siempre, aunque tengan más de 7 días.
+        const offlineNow = typeof navigator !== 'undefined' && navigator.onLine === false;
+        if (parsed?.route && (offlineNow || Date.now() - (parsed.savedAt || 0) < 7 * 24 * 3600 * 1000)) {
           setValhallaRoute(parsed.route); setValhallaStatus('cached'); return;
         }
       } catch { /* caché dañada: se vuelve a pedir */ }
@@ -2585,7 +2611,8 @@ export default function Navigation() {
             </div>
           )}
 
-          {mapType === 'vector' ? (
+          {(mapType === 'vector' || !isNetworkOnline) ? (
+            // Sin conexión siempre el mapa de calles: es el único que se guarda en el móvil.
             // Mapa vectorial: gira él mismo (sin rotar el contenedor), así los
             // textos se mantienen horizontales y tu posición va en el centro.
             <div className="absolute inset-0">
@@ -2767,7 +2794,16 @@ export default function Navigation() {
                   <ChevronRight className="w-3 h-3 sm:w-4 sm:h-4"/>
                   {language === 'en' ? 'Runners on Route' : 'Corredores en Ruta'}
                   </span>
-                  <span className={isNetworkOnline ? 'text-green-600 text-[10px]' : 'text-red-600 text-[10px]'}>{isNetworkOnline ? '● online' : '● offline'}</span>
+                  <span className="flex flex-col items-end leading-tight">
+                    <span className={isNetworkOnline ? 'text-green-600 text-[10px]' : 'text-red-600 text-[10px]'}>{isNetworkOnline ? '● online' : '● offline'}</span>
+                    {/* Estado del mapa guardado para usar sin cobertura */}
+                    <span className={`text-[9px] normal-case tracking-normal ${offlineMapStatus.state === 'ready' ? 'text-green-700' : offlineMapStatus.state === 'downloading' ? 'text-blue-600' : 'text-amber-600'}`}>
+                      {offlineMapStatus.state === 'ready' && (language === 'en' ? 'Offline map ✓' : 'Mapa offline ✓')}
+                      {offlineMapStatus.state === 'downloading' && `${language === 'en' ? 'Offline map' : 'Mapa offline'} ${offlineMapStatus.total ? Math.floor((offlineMapStatus.done / offlineMapStatus.total) * 100) : 0}%`}
+                      {offlineMapStatus.state === 'partial' && (language === 'en' ? 'Offline map incomplete' : 'Mapa offline incompleto')}
+                      {offlineMapStatus.state === 'missing' && (language === 'en' ? 'No offline map' : 'Sin mapa offline')}
+                    </span>
+                  </span>
                 </h3>
               </div>
               {runnersOnTrack.length === 0 ? (

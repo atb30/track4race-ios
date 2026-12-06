@@ -5,6 +5,14 @@ import { base44 } from "@/api/base44Client";
 import { getStreetViewMetadata } from "@/functions/getStreetViewMetadata";
 import { bearingBetween, normalizeBearing, pointAtDistance, smoothHeading, targetHeading } from "./mapHeading.mjs";
 import { createRunnerMotion } from "./runnerMotion.mjs";
+import { PROTOCOL, buildLocalStyle, getStyleBundle, protocolHandler } from "@/lib/offlineTiles.mjs";
+
+let offlineProtocolReady = false;
+function ensureOfflineProtocol() {
+  if (offlineProtocolReady) return;
+  maplibregl.addProtocol(PROTOCOL, protocolHandler);
+  offlineProtocolReady = true;
+}
 
 // Mapa vectorial (MapLibre + estilo OpenFreeMap Liberty, gratuito y sin clave).
 // A diferencia de las teselas de imagen, al girar el mapa los nombres de
@@ -156,47 +164,67 @@ export default function VectorMapView({
   const waypoints = gpxTrack?.waypoints || [];
 
   // --- Crear el mapa --------------------------------------------------------
+  // El estilo y las teselas pasan por el protocolo t4r:// (offlineTiles.mjs):
+  // primero lo guardado en el móvil y, si falta y hay conexión, internet. Así
+  // el mapa funciona sin cobertura en la zona del track descargada.
+  const [mapUnavailable, setMapUnavailable] = useState(false);
   useEffect(() => {
     if (!containerRef.current) return undefined;
-    const first = waypoints[0];
-    const map = new maplibregl.Map({
-      container: containerRef.current,
-      style: VECTOR_STYLE_URL,
-      center: first ? [first.lng, first.lat] : [-3.7, 40.4],
-      zoom: 11,
-      attributionControl: { compact: true },
-      dragRotate: false,
-      pitchWithRotate: false,
-      touchPitch: false,
-      maxPitch: 0,
-    });
-    map.touchZoomRotate.disableRotation();
-    mapRef.current = map;
-
-    const userMoved = (event) => {
-      // Solo los gestos del usuario traen originalEvent; los movimientos del seguimiento no.
-      if (event.originalEvent) callbacksRef.current.onMapInteraction?.();
-    };
-    map.on("dragstart", userMoved);
-    map.on("zoomstart", userMoved);
-    // Al terminar cada gesto se reinicia la cuenta para volver a seguirte.
-    map.on("moveend", userMoved);
-
-    map.on("load", () => {
-      if (!map.hasImage("t4r-arrow")) map.addImage("t4r-arrow", arrowImage(), { pixelRatio: 2 });
-      setReady(true);
-      callbacksRef.current.onMapReady?.(leafletLikeAdapter(map));
-      map.once("idle", () => callbacksRef.current.onMapVisible?.());
-    });
+    let map = null;
+    let cancelled = false;
+    let resize = null;
     // Si el estilo tarda o falla, no dejar la pantalla de carga colgada.
     const visibleFallback = window.setTimeout(() => callbacksRef.current.onMapVisible?.(), 8000);
 
-    const resize = new ResizeObserver(() => map.resize());
-    resize.observe(containerRef.current);
+    (async () => {
+      ensureOfflineProtocol();
+      const bundle = await getStyleBundle({ preferNetwork: typeof navigator === "undefined" || navigator.onLine !== false }).catch(() => null);
+      if (cancelled) return;
+      if (!bundle) {
+        setMapUnavailable(true);
+        callbacksRef.current.onMapVisible?.();
+        return;
+      }
+      const first = waypoints[0];
+      map = new maplibregl.Map({
+        container: containerRef.current,
+        style: buildLocalStyle(bundle),
+        center: first ? [first.lng, first.lat] : [-3.7, 40.4],
+        zoom: 11,
+        attributionControl: { compact: true },
+        dragRotate: false,
+        pitchWithRotate: false,
+        touchPitch: false,
+        maxPitch: 0,
+      });
+      map.touchZoomRotate.disableRotation();
+      mapRef.current = map;
+
+      const userMoved = (event) => {
+        // Solo los gestos del usuario traen originalEvent; los movimientos del seguimiento no.
+        if (event.originalEvent) callbacksRef.current.onMapInteraction?.();
+      };
+      map.on("dragstart", userMoved);
+      map.on("zoomstart", userMoved);
+      // Al terminar cada gesto se reinicia la cuenta para volver a seguirte.
+      map.on("moveend", userMoved);
+
+      map.on("load", () => {
+        if (!map.hasImage("t4r-arrow")) map.addImage("t4r-arrow", arrowImage(), { pixelRatio: 2 });
+        setReady(true);
+        callbacksRef.current.onMapReady?.(leafletLikeAdapter(map));
+        map.once("idle", () => callbacksRef.current.onMapVisible?.());
+      });
+
+      resize = new ResizeObserver(() => map.resize());
+      resize.observe(containerRef.current);
+    })();
+
     return () => {
+      cancelled = true;
       window.clearTimeout(visibleFallback);
-      resize.disconnect();
-      map.remove();
+      resize?.disconnect();
+      map?.remove();
       mapRef.current = null;
     };
     // El mapa se crea una vez por ruta (la página usa key={activeTrack.id}).
@@ -555,6 +583,11 @@ export default function VectorMapView({
   return (
     <div className="t4r-vector-map relative w-full h-full" style={{ borderRadius: 12, overflow: "hidden" }}>
       <div ref={containerRef} className="absolute inset-0" />
+      {mapUnavailable && (
+        <div className="absolute inset-0 z-[5] flex items-center justify-center bg-slate-100 p-6 text-center text-sm text-slate-600">
+          No hay mapa guardado en este dispositivo y no hay conexión. Abre la ruta una vez con cobertura para descargarla.
+        </div>
+      )}
       {onStreetViewOpen && (
         <img
           ref={pegmanRef}

@@ -636,13 +636,13 @@ export default function Routes() {
                     </CardContent>
 
                     <CardContent className="pt-0 flex flex-col justify-end"> {/* Use justify-end to push buttons to the bottom */}
-                      <div className="flex gap-2 flex-wrap">
+                      <div className="flex items-center gap-2 flex-nowrap">
                         {/* Activate Button - Always visible */}
                         <Button
                           onClick={() => activateRoute(route.id)}
                           disabled={route.is_active || isActivating}
                           size="sm"
-                          className={`flex-1 min-w-[120px] text-xs sm:text-sm ${
+                          className={`flex-1 min-w-0 text-xs sm:text-sm ${
                             route.is_active || isActivating
                               ? 'bg-[#0F3D7A] text-white cursor-not-allowed' 
                               : 'bg-[#0F3D7A] hover:bg-[#0B2F5E] text-white'
@@ -650,55 +650,43 @@ export default function Routes() {
                         >
                           {isActivating ? (
                             <>
-                              <Loader2 className="w-3 sm:w-4 h-3 sm:h-4 mr-1 sm:mr-2 animate-spin" />
-                              {en ? 'Activating...' : 'Activando...'}
+                              <Loader2 className="w-3 sm:w-4 h-3 sm:h-4 mr-1 sm:mr-2 animate-spin shrink-0" />
+                              <span className="truncate">{en ? 'Activating...' : 'Activando...'}</span>
                             </>
                           ) : (
                             <>
-                              <Play className="w-3 sm:w-4 h-3 sm:h-4 mr-1 sm:mr-2" />
-                              {route.is_active ? (en ? "Active" : "Activa") : (en ? "Activate" : "Activar")}
+                              <Play className="w-3 sm:w-4 h-3 sm:h-4 mr-1 sm:mr-2 shrink-0" />
+                              <span className="truncate">{route.is_active ? (en ? "Active" : "Activa") : (en ? "Activate" : "Activar")}</span>
                             </>
                           )}
                         </Button>
 
-                        {/* NEW: Manage POIs Button - for owners with upload permission */}
-                        {isOwner && canUploadRoutes && (
-                          <Link to={createPageUrl(`RoutePoiManagement?routeId=${route.id}`)}>
+                        {/* POIs: un solo botón para propietario o admin */}
+                        {((isOwner && canUploadRoutes) || userRole === 'admin') && (
+                          <Link to={createPageUrl(`RoutePoiManagement?routeId=${route.id}`)} className="shrink-0" title={en ? 'Manage POIs' : 'Gestionar POIs'}>
                             <Button
                               size="sm"
                               variant="outline"
-                              className="text-slate-800 border-[#E3E7ED] hover:bg-[#F3F5F8]"
+                              className="w-9 px-0 text-slate-800 border-[#E3E7ED] hover:bg-[#F3F5F8]"
                               disabled={isActivating}
                             >
-                              <MapPin className="w-3 sm:w-4 h-3 sm:h-4 mr-1" />
-                              POIs
+                              <MapPin className="w-4 h-4" />
                             </Button>
                           </Link>
                         )}
 
-                        {/* Admin Controls */}
+                        {/* Accesos (admin) */}
                         {userRole === 'admin' && (
-                          <>
-                            <Link to={createPageUrl(`RoutePoiManagement?routeId=${route.id}`)}>
-                              <Button
-                                size="sm"
-                                variant="outline"
-                                className="text-slate-800 border-[#E3E7ED] hover:bg-[#F3F5F8]"
-                                disabled={isActivating}
-                              >
-                                <MapPin className="w-3 sm:w-4 h-3 sm:h-4" />
-                              </Button>
-                            </Link>
-                            <Button
-                              onClick={() => handleOpenAccessModal(route)}
-                              size="sm"
-                              variant="outline"
-                              className="text-slate-600 hover:text-slate-700 border-slate-300 hover:border-slate-400"
-                              disabled={isActivating}
-                            >
-                              <Users className="w-3 sm:w-4 h-3 sm:h-4" />
-                            </Button>
-                          </>
+                          <Button
+                            onClick={() => handleOpenAccessModal(route)}
+                            size="sm"
+                            variant="outline"
+                            title={en ? 'Access' : 'Accesos'}
+                            className="w-9 px-0 shrink-0 text-slate-600 hover:text-slate-700 border-[#E3E7ED] hover:bg-[#F3F5F8]"
+                            disabled={isActivating}
+                          >
+                            <Users className="w-4 h-4" />
+                          </Button>
                         )}
 
                         {/* Delete Button - for admin or owner */}
@@ -707,10 +695,11 @@ export default function Routes() {
                             onClick={() => deleteRoute(route.id)}
                             size="sm"
                             variant="outline"
-                            className="text-red-600 hover:text-red-700 border-slate-300 hover:border-red-400"
+                            title={en ? 'Delete route' : 'Eliminar ruta'}
+                            className="w-9 px-0 shrink-0 text-red-600 hover:text-red-700 border-[#E3E7ED] hover:border-red-400"
                             disabled={isActivating}
                           >
-                            <Trash2 className="w-3 sm:w-4 h-3 sm:h-4" />
+                            <Trash2 className="w-4 h-4" />
                           </Button>
                         )}
                       </div>

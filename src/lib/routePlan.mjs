@@ -349,3 +349,54 @@ export function splitBetween(plan, d1, d2) {
 export function anchorDistances(flat) {
   return flat.anchorIdx.map((i) => flat.dist[i] ?? 0);
 }
+
+// ---- Rumbos para unir tramos nuevos con la ruta existente --------------------
+
+export function bearing(a, b) {
+  const lat1 = toRad(a[1]), lat2 = toRad(b[1]), dLng = toRad(b[0] - a[0]);
+  const y = Math.sin(dLng) * Math.cos(lat2);
+  const x = Math.cos(lat1) * Math.sin(lat2) - Math.sin(lat1) * Math.cos(lat2) * Math.cos(dLng);
+  return (Math.atan2(y, x) * 180 / Math.PI + 360) % 360;
+}
+
+// Rumbo con el que se llega al final de `coords` (últimos ~25 m).
+export function arrivalBearing(coords, span = 25) {
+  if (!coords || coords.length < 2) return null;
+  const end = coords[coords.length - 1];
+  for (let i = coords.length - 2; i >= 0; i--) {
+    if (meters(coords[i], end) >= span || i === 0) return meters(coords[i], end) > 1 ? bearing(coords[i], end) : null;
+  }
+  return null;
+}
+
+// Rumbo con el que se sale del inicio de `coords` (primeros ~25 m).
+export function departureBearing(coords, span = 25) {
+  if (!coords || coords.length < 2) return null;
+  const start = coords[0];
+  for (let i = 1; i < coords.length; i++) {
+    if (meters(start, coords[i]) >= span || i === coords.length - 1) return meters(start, coords[i]) > 1 ? bearing(start, coords[i]) : null;
+  }
+  return null;
+}
+
+// Sentido de la ruta al pasar por el ancla k: el del tramo que llega a ella
+// (o, si es la salida, el del que sale).
+export function headingInto(plan, k) {
+  return arrivalBearing(plan.segments[k - 1]?.coords) ?? departureBearing(plan.segments[k]?.coords);
+}
+// Sentido de la ruta al salir del ancla k (o al llegar, si es la meta).
+export function headingOutOf(plan, k) {
+  return departureBearing(plan.segments[k]?.coords) ?? arrivalBearing(plan.segments[k - 1]?.coords);
+}
+
+// Parte una traza A→P→B por el vértice más cercano a P → [A→P, P→B] o null.
+export function splitCoordsNear(coords, point) {
+  if (!coords || coords.length < 3) return null;
+  let best = -1, bestD = Infinity;
+  for (let i = 1; i < coords.length - 1; i++) {
+    const d = meters(coords[i], [point.lng, point.lat]);
+    if (d < bestD) { bestD = d; best = i; }
+  }
+  if (best < 1) return null;
+  return [coords.slice(0, best + 1), coords.slice(best)];
+}

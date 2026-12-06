@@ -8,6 +8,7 @@ export const DEFAULT_AUTOPLOT = {
   avoidUnpaved: false,
   preferOffRoad: false,
   ignoreOneways: false,  // carreras a contramano
+  direct: true,          // ruta más directa: pasa justo por donde se toca
 };
 
 const STORAGE_KEY = 'track4race:planner-autoplot';
@@ -24,17 +25,21 @@ function plannerError(error) {
   return Object.assign(new Error(data.message || error?.message || 'Error del planificador'), { code: data.error || (error?.status ? `http_${error.status}` : 'network') });
 }
 
-const toPoints = (points) => points.map((p) => ({ lat: p.lat, lon: p.lng ?? p.lon }));
+// Un punto puede llevar `heading` (sentido de la ruta existente en ese punto).
+const toPoints = (points) => points.map((p) => ({ lat: p.lat, lon: p.lng ?? p.lon, ...(Number.isFinite(p.heading) ? { heading: p.heading } : {}) }));
 const optionsOf = (autoPlot) => ({
   bikeType: autoPlot.bikeType, avoidMainRoads: autoPlot.avoidMainRoads, avoidUnpaved: autoPlot.avoidUnpaved,
-  preferOffRoad: autoPlot.preferOffRoad, ignoreOneways: autoPlot.ignoreOneways,
+  preferOffRoad: autoPlot.preferOffRoad, ignoreOneways: autoPlot.ignoreOneways, direct: autoPlot.direct !== false,
 });
 
-// Tramo entre puntos ({ lng, lat }) → [[lng, lat, ele], ...]
+// Tramo entre puntos ({ lng, lat, heading? }) → [[lng, lat, ele], ...]
+// (con `relaxed = true` si el servidor tuvo que ignorar sentidos únicos).
 export async function planSegment(points, autoPlot, modeOverride = null) {
   try {
     const { data } = await base44.functions.invoke('planRoute', { points: toPoints(points), mode: modeOverride || autoPlot.mode, options: optionsOf(autoPlot) });
-    return data.coords;
+    const coords = data.coords;
+    coords.relaxed = Boolean(data.relaxed);
+    return coords;
   } catch (error) {
     throw plannerError(error);
   }

@@ -13,6 +13,7 @@ import {
   anchorDistances, anchorOf, appendSegment, distanceAt, duplicateSection, emptyPlan, fillElevationGaps, flatten, isClosed, isEmpty,
   kmMarkers, meters, outAndBack, planFromTrack, pointCount, replaceRange, repeatRoute, reversePlan, rotateStart, routeStats,
   sectionStats, setSegmentCoords, simplifyPlan, splitAt, splitAtDistance, splitBetween, startPlan, toRoutePlan, trimEnd, trimStart,
+  headingInto, headingOutOf, splitCoordsNear,
 } from "@/lib/routePlan.mjs";
 import { buildGpx, trackDataFromPoints } from "@/lib/gpxTrackData.mjs";
 import { loadAutoPlot, planSegment, saveAutoPlot, searchPlaces, snapCoords } from "@/lib/routePlannerApi";
@@ -148,7 +149,13 @@ export default function RoutePlanner() {
   }, [showError]);
 
   const segMode = (modeOverride) => modeOverride || autoPlotRef.current.mode;
-  const route = useCallback((points, modeOverride = null) => planSegment(points, autoPlotRef.current, modeOverride), []);
+  const route = useCallback(async (points, modeOverride = null) => {
+    const coords = await planSegment(points, autoPlotRef.current, modeOverride);
+    if (coords.relaxed) setNotice({ tone: 'info', text: L('Ese tramo solo se puede trazar en sentido contrario al tráfico (calle de sentido único o giro prohibido): se ha trazado igualmente.', 'That section is only possible against traffic (one-way street or banned turn): it has been plotted anyway.') });
+    return coords;
+  }, [L]);
+  // Punto con el rumbo de la ruta existente (para unirse a ella en su sentido).
+  const withHeading = (point, heading) => (Number.isFinite(heading) ? { ...point, heading } : point);
 
   // ---- Carga ----------------------------------------------------------------
   const skipReloadRef = useRef(null);
@@ -229,14 +236,20 @@ export default function RoutePlanner() {
     const mode = segMode();
     if (n === 1) return startPlan(P);
     if (i === 0) {
-      const c = await route([P, A[1]]);
+      const c = await route([P, withHeading(A[1], headingOutOf(base, 1))]);
       return replaceRange(base, 0, 1, [anchorOf(c[0]), A[1]], [{ mode, coords: c }]);
     }
     if (i === n - 1) {
-      const c = await route([A[n - 2], P]);
+      const c = await route([withHeading(A[n - 2], headingInto(base, n - 2)), P]);
       return replaceRange(base, n - 2, n - 1, [A[n - 2], anchorOf(c[c.length - 1])], [{ mode, coords: c }]);
     }
-    const [c1, c2] = await Promise.all([route([A[i - 1], P]), route([P, A[i + 1]])]);
+    // Un solo cálculo A→P→B, pasando por P sin dar la vuelta y saliendo y
+    // llegando en el mismo sentido que la ruta (como Reshape de plotaroute).
+    const from = withHeading(A[i - 1], headingInto(base, i - 1));
+    const to = withHeading(A[i + 1], headingOutOf(base, i + 1));
+    let parts = mode === 'straight' ? null : splitCoordsNear(await route([from, P, to]), P);
+    if (!parts) parts = await Promise.all([route([from, P]), route([P, to])]);
+    const [c1, c2] = parts;
     return replaceRange(base, i - 1, i + 1, [A[i - 1], anchorOf(c1[c1.length - 1]), A[i + 1]], [{ mode, coords: c1 }, { mode, coords: c2 }]);
   }, [route]);
 
@@ -275,7 +288,7 @@ export default function RoutePlanner() {
       if (n === 1) { commit(emptyPlan()); return; }
       if (i === 0) { commit(trimStart(p, 1)); return; }
       if (i === n - 1) { commit(trimEnd(p, n - 2)); return; }
-      const c = await route([p.anchors[i - 1], p.anchors[i + 1]]);
+      const c = await route([withHeading(p.anchors[i - 1], headingInto(p, i - 1)), withHeading(p.anchors[i + 1], headingOutOf(p, i + 1))]);
       commit(replaceRange(p, i - 1, i + 1, [p.anchors[i - 1], p.anchors[i + 1]], [{ mode: segMode(), coords: c }]));
     });
   }, [run, commit, route]);
@@ -298,7 +311,9 @@ export default function RoutePlanner() {
       run(async () => {
         const r = replotRef.current;
         if (!r) return;
-        const from = r.draft.anchors[r.draft.anchors.length - 1];
+        // El primer tramo sale de la ruta en su mismo sentido.
+        const last = r.draft.anchors[r.draft.anchors.length - 1];
+        const from = r.draft.segments.length ? last : withHeading(last, headingInto(r.base, r.ia));
         try {
           const c = await route([from, lngLat]);
           setReplot((cur) => cur && ({ ...cur, draft: appendSegment(cur.draft, c, segMode()) }));
@@ -353,7 +368,7 @@ export default function RoutePlanner() {
     }
     if (tool === 'deleteSection') {
       run(async () => {
-        const c = await route([split.anchors[ia], split.anchors[ib]]);
+        const c = await route([withHeading(split.anchors[ia], headingInto(split, ia)), withHeading(split.anchors[ib], headingOutOf(split, ib))]);
         commit(replaceRange(split, ia, ib, [split.anchors[ia], split.anchors[ib]], [{ mode: segMode(), coords: c }]));
       });
       return;
@@ -361,7 +376,7 @@ export default function RoutePlanner() {
     if (tool === 'repeatLoop') {
       run(async () => {
         const A = split.anchors[ia], B = split.anchors[ib];
-        const connector = meters(A, B) > 30 ? { mode: segMode(), coords: await route([B, A]) } : null;
+        const connector = meters(A, B) > 30 ? { mode: segMode(), coords: await route([withHeading(B, headingInto(split, ib)), withHeading(A, headingOutOf(split, ia))]) } : null;
         commit(duplicateSection(split, ia, ib, connector));
       });
     }
@@ -371,9 +386,11 @@ export default function RoutePlanner() {
     const r = replotRef.current;
     if (!r) return;
     run(async () => {
-      const from = r.draft.anchors[r.draft.anchors.length - 1];
+      const last = r.draft.anchors[r.draft.anchors.length - 1];
+      const from = r.draft.segments.length ? last : withHeading(last, headingInto(r.base, r.ia));
       const to = r.base.anchors[r.ib];
-      const c = await route([from, to]);
+      // Vuelve a la ruta en su mismo sentido, sin vueltas por calles anexas.
+      const c = await route([from, withHeading(to, headingOutOf(r.base, r.ib))]);
       const draft = appendSegment(r.draft, c, segMode());
       const anchors = [...draft.anchors.slice(0, -1), to];
       commit(replaceRange(r.base, r.ia, r.ib, anchors, draft.segments));

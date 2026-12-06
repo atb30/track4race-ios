@@ -44,7 +44,9 @@ def main(browsers):
         for f in os.listdir(os.path.join(ROOT, 'server')):
             if f.endswith('.mjs'):
                 shutil.copy(os.path.join(ROOT, 'server', f), os.path.join(tmp, 'server', f))
-        json.dump({'AppConfig': [], 'GpxTrack': [], 'LiveLocation': [], 'Poi': [], 'PoiType': [], 'RunnerLocation': [], 'User': [],
+        json.dump({'AppConfig': [], 'GpxTrack': [], 'LiveLocation': [], 'Poi': [], 'PoiType': [], 'RunnerLocation': [],
+                   'User': [{'id': 'u1', 'email': 'admin@x.es', 'role': 'admin', 'session_id': 's1',
+                             'session_started_at': time.strftime('%Y-%m-%dT%H:%M:%S.000Z', time.gmtime())}],
                    'GpsDevice': [{'id': 'dev-a', 'device_imei': '111', 'runner_id': 'r1', 'team_id': 't1'}],
                    'Runner': [{'id': 'r1', 'name': 'Ana', 'team_id': 't1'}], 'Team': [{'id': 't1', 'name': 'Rojo'}]},
                   open(os.path.join(tmp, 'data', 'db.json'), 'w'))
@@ -60,7 +62,7 @@ def main(browsers):
         api = f'http://127.0.0.1:{api_port}'
         wait_http(f'{api}/health'); wait_http(f'{page_origin}/scripts/e2e/harness.html')
         time.sleep(1.5)  # que el servidor abra el socket de Traccar
-        token = sign(secret, {'id': 'u1', 'email': 'admin@x.es', 'role': 'admin'})
+        token = sign(secret, {'id': 'u1', 'email': 'admin@x.es', 'role': 'admin', 'sid': 's1'})
 
         results = {}
         with sync_playwright() as p:

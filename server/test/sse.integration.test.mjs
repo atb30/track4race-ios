@@ -55,7 +55,12 @@ test('vivo por SSE de extremo a extremo', { timeout: 30000 }, async (t) => {
   fs.mkdirSync(path.join(root, 'server')); fs.mkdirSync(path.join(root, 'data'));
   for (const f of fs.readdirSync(serverDir)) if (f.endsWith('.mjs') && fs.statSync(path.join(serverDir, f)).isFile()) fs.copyFileSync(path.join(serverDir, f), path.join(root, 'server', f));
   fs.writeFileSync(path.join(root, 'data', 'db.json'), JSON.stringify({
-    AppConfig: [], GpxTrack: [], LiveLocation: [], Poi: [], PoiType: [], RunnerLocation: [], User: [],
+    AppConfig: [], GpxTrack: [], LiveLocation: [], Poi: [], PoiType: [], RunnerLocation: [],
+    // Sesión única por usuario: el token lleva el sid de la sesión abierta.
+    User: [
+      { id: 'u1', email: 'admin@x.es', role: 'admin', session_id: 's1', session_started_at: new Date().toISOString() },
+      { id: 'u2', email: 'nadie@x.es', role: 'user', session_id: 's2', session_started_at: new Date().toISOString() },
+    ],
     GpsDevice: [{ id: 'dev-a', device_imei: '111', runner_id: 'r1', team_id: 't1' }],
     Runner: [{ id: 'r1', name: 'Ana', team_id: 't1' }],
     Team: [{ id: 't1', name: 'Rojo', allowed_user_emails: ['ok@x.es'] }],
@@ -72,7 +77,7 @@ test('vivo por SSE de extremo a extremo', { timeout: 30000 }, async (t) => {
   await waitFor(() => state.sockets.length > 0, 5000);
   assert.equal(state.sockets.length, 1, 'el servidor abre el WebSocket de Traccar con la cookie');
 
-  const admin = sign(secret, { id: 'u1', email: 'admin@x.es', role: 'admin' });
+  const admin = sign(secret, { id: 'u1', email: 'admin@x.es', role: 'admin', sid: 's1' });
   const response = await fetch(`${base}/api/live/runners?access_token=${encodeURIComponent(admin)}&route_id=ROUTE1`);
   assert.equal(response.status, 200);
   assert.match(response.headers.get('content-type'), /text\/event-stream/);
@@ -102,7 +107,7 @@ test('vivo por SSE de extremo a extremo', { timeout: 30000 }, async (t) => {
   }
   assert.equal(state.logins, loginsBefore, 'getTraccarData no vuelve a iniciar sesión');
 
-  const outsider = sign(secret, { id: 'u2', email: 'nadie@x.es', role: 'user' });
+  const outsider = sign(secret, { id: 'u2', email: 'nadie@x.es', role: 'user', sid: 's2' });
   const r2 = await fetch(`${base}/api/functions/getTraccarData`, { method: 'POST', headers: { Authorization: `Bearer ${outsider}`, 'Content-Type': 'application/json' }, body: '{}' });
   assert.equal((await r2.json()).data.data.length, 0, 'filtro por equipos');
 

@@ -5,6 +5,7 @@ import { Link } from "react-router-dom";
 import { base44 } from "@/api/base44Client";
 import LoadingScreen from "./components/common/LoadingScreen";
 import AdminMenu from "./components/common/AdminMenu"; // Importar el componente centralizado
+import LogoutButton from "./components/common/LogoutButton";
 import { useLanguage } from "./lib/LanguageContext";
 
 // Barra superior (tema Track4Race): logo original, accesos directos a las
@@ -43,6 +44,7 @@ const AdminHeader = () => {
       })}
     </nav>
     <AdminMenu />
+    <LogoutButton />
   </header>
   );
 };

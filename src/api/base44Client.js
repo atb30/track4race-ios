@@ -1,6 +1,27 @@
 import { API_BASE_URL } from '@/lib/api-base';
 
 const TOKEN_KEY = 'mirat_access_token';
+export const LOGOUT_REASON_KEY = 'track4race:logout-reason';
+
+// Sesión única por usuario: si el servidor dice que otra persona ha entrado
+// con este usuario en otro dispositivo, se sale a la pantalla de acceso con
+// el aviso (lo muestra Login).
+export function handleSessionReplaced(status, body) {
+  if (status !== 401 || body?.code !== 'session_replaced') return false;
+  localStorage.removeItem(TOKEN_KEY);
+  try { sessionStorage.setItem(LOGOUT_REASON_KEY, 'replaced'); } catch { /* sin almacenamiento */ }
+  if (!window.location.pathname.startsWith('/login')) window.location.assign('/login');
+  return true;
+}
+
+// Nombre corto del dispositivo para el aviso de "sesión abierta en…".
+export function deviceLabel() {
+  const ua = navigator.userAgent || '';
+  const native = Boolean(window.Capacitor?.isNativePlatform?.());
+  const kind = /iPad/.test(ua) || (/Macintosh/.test(ua) && 'ontouchend' in document) ? 'iPad'
+    : /iPhone/.test(ua) ? 'iPhone' : /Android/.test(ua) ? 'Android' : 'Ordenador';
+  return `${kind} · ${native ? 'app' : 'navegador'}`;
+}
 
 async function request(path, options = {}) {
   const token = localStorage.getItem(TOKEN_KEY);
@@ -13,6 +34,7 @@ async function request(path, options = {}) {
     },
   });
   const body = await response.json().catch(() => ({}));
+  handleSessionReplaced(response.status, body);
   if (!response.ok) throw Object.assign(new Error(body.error || 'Error de servidor'), { status: response.status, data: body });
   return body;
 }
@@ -20,15 +42,22 @@ async function request(path, options = {}) {
 export const base44 = {
   auth: {
     me: () => request('/api/auth/me'),
-    async login(email, password) {
-      const result = await request('/api/auth/login', { method: 'POST', body: JSON.stringify({ email, password }) });
+    // Si ya hay otra sesión abierta con este usuario lanza un error con
+    // status 409 y data.session; con { force: true } desconecta la otra.
+    async login(email, password, { force = false } = {}) {
+      const result = await request('/api/auth/login', { method: 'POST', body: JSON.stringify({ email, password, force, device: deviceLabel() }) });
       localStorage.setItem(TOKEN_KEY, result.token);
       return result.user;
     },
     forgotPassword: (email) => request('/api/auth/forgot-password', { method: 'POST', body: JSON.stringify({ email }) }),
     resetPassword: (token, password) => request('/api/auth/reset-password', { method: 'POST', body: JSON.stringify({ token, password }) }),
-    logout(redirect) {
+    // Cierra la sesión también en el servidor (libera el usuario para otro dispositivo).
+    async logout(redirect) {
+      const token = localStorage.getItem(TOKEN_KEY);
       localStorage.removeItem(TOKEN_KEY);
+      if (token) {
+        await fetch(`${API_BASE_URL}/api/auth/logout`, { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` }, body: '{}', keepalive: true }).catch(() => {});
+      }
       if (redirect) window.location.assign('/login');
     },
     redirectToLogin() { window.location.assign('/login'); },

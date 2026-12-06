@@ -38,6 +38,7 @@ import { downloadRoutePack, getRoutePackStatus, requestPersistentStorage } from 
 import { useLanguage } from "../lib/LanguageContext";
 import OrientationWarning from "../components/common/OrientationWarning";
 import AdminMenu from "../components/common/AdminMenu";
+import LogoutButton from "../components/common/LogoutButton";
 
 async function withNavigationTimeout(request) {
   let timer;
@@ -2208,6 +2209,7 @@ export default function Navigation() {
                 Ver Biblioteca
               </Button>
             </Link>
+            <LogoutButton showLabel className="h-10" />
           </div>
         </div>
       </div>
@@ -2367,6 +2369,9 @@ export default function Navigation() {
                   </Button>
                 </Link>
               )}
+
+              {/* Cerrar sesión (para volver a entrar con otro usuario o liberar el usuario) */}
+              {user && <LogoutButton showLabel className="h-8 sm:h-9" />}
 
               {/* Fullscreen Button - RESPONSIVE */}
               <Button

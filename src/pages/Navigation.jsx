@@ -614,15 +614,18 @@ export default function Navigation() {
     if (!activeTrack?.id || !activeTrack?.waypoints?.length) return undefined;
     let cancelled = false;
     const controller = new AbortController();
+    // La versión de la ruta forma parte de la clave: si se edita en el
+    // planificador, se descarga la zona nueva (las teselas ya guardadas se reutilizan).
+    const packId = activeTrack.updated_date ? `${activeTrack.id}@${activeTrack.updated_date}` : activeTrack.id;
     (async () => {
-      const previous = await getRoutePackStatus(activeTrack.id).catch(() => null);
+      const previous = await getRoutePackStatus(packId).catch(() => null);
       if (cancelled) return;
       if (previous?.complete) { setOfflineMapStatus({ state: 'ready', done: previous.total, total: previous.total }); return; }
       if (!isNetworkOnline) { setOfflineMapStatus({ state: previous ? 'partial' : 'missing', done: 0, total: previous?.total || 0 }); return; }
       requestPersistentStorage();
       setOfflineMapStatus({ state: 'downloading', done: 0, total: 0 });
       try {
-        const result = await downloadRoutePack(activeTrack.id, activeTrack.waypoints, {
+        const result = await downloadRoutePack(packId, activeTrack.waypoints, {
           signal: controller.signal,
           onProgress: ({ done, total }) => { if (!cancelled) setOfflineMapStatus({ state: 'downloading', done, total }); },
         });
@@ -632,14 +635,15 @@ export default function Navigation() {
       }
     })();
     return () => { cancelled = true; controller.abort(); };
-  }, [activeTrack?.id, activeTrack?.waypoints, isNetworkOnline]);
+  }, [activeTrack?.id, activeTrack?.updated_date, activeTrack?.waypoints, isNetworkOnline]);
 
   // Prepara las instrucciones al cargar el track y las deja disponibles sin cobertura.
   useEffect(() => {
     if (!activeTrack?.id || !activeTrack?.waypoints?.length) return;
     // v6: salidas legales contadas en el sentido del GPX, rotonda activa hasta salir. Las rutas
     // guardadas caducan a los 7 días para recoger mejoras del mapa y del servidor.
-    const cacheKey = `mirat_valhalla_v6_${activeTrack.id}`;
+    // Incluye la versión de la ruta: una ruta editada pide instrucciones nuevas.
+    const cacheKey = `mirat_valhalla_v6_${activeTrack.id}${activeTrack.updated_date ? `@${activeTrack.updated_date}` : ''}`;
     const cached = localStorage.getItem(cacheKey);
     if (cached) {
       try {

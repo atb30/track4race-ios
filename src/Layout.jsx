@@ -67,7 +67,8 @@ export default function Layout({ children }) {
     loadInitialData();
   }, []);
   
-  if (location.pathname === createPageUrl("Navigation")) {
+  // Pantallas a pantalla completa (mapa): sin la barra superior.
+  if (location.pathname === createPageUrl("Navigation") || location.pathname === createPageUrl("RoutePlanner")) {
     return children;
   }
 

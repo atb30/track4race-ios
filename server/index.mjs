@@ -8,6 +8,7 @@ import { handleLocation4RaceFunction } from './location4race.mjs';
 import { TraccarLive } from './liveTraccar.mjs';
 import { ActiveRoutes, SseHub, buildLookups, filterForUser, historyRecord, mapRunner, telemetryNumber } from './liveRunners.mjs';
 import { RunnerHistory } from './runnerHistory.mjs';
+import { DEVICE_ID, SensorControl } from './sensorControl.mjs';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 // Carga un .env sencillo sin introducir otra dependencia en el servidor.
@@ -20,6 +21,7 @@ if (fs.existsSync(envFile)) {
 }
 const dataDir = path.join(root, 'data');
 const dbFile = path.join(dataDir, 'db.json');
+const sensorControl = new SensorControl({ file: path.join(dataDir, 'sensor-control.json') });
 const entities = ['AppConfig', 'GpsDevice', 'GpxTrack', 'LiveLocation', 'Poi', 'PoiType', 'Runner', 'RunnerLocation', 'Team', 'User'];
 const port = Number(process.env.PORT || 3001);
 const signingKey = process.env.SESSION_SECRET || 'replace-this-development-secret-before-production';
@@ -162,6 +164,13 @@ function splitShape(points, maxMeters, maxPoints) {
 }
 function body(req) { return new Promise((resolve, reject) => { let raw = ''; req.on('data', (c) => raw += c); req.on('end', () => { try { resolve(raw ? JSON.parse(raw) : {}); } catch { reject(new Error('JSON inválido')); } }); }); }
 function assertAdmin(user) { if (user.role !== 'admin') throw Object.assign(new Error('Solo administradores'), { status: 403 }); }
+// Un iPhone L4R-… solo puede hablar con el servidor si está dado de alta.
+function isKnownL4RDevice(deviceId) {
+  if (!DEVICE_ID.test(String(deviceId || ''))) return false;
+  const db = readDb();
+  return db.GpsDevice.some((d) => d.device_imei === deviceId && d.is_active !== false)
+    || db.Runner.some((r) => r.device_id === deviceId);
+}
 
 // ---- Corredores en vivo -----------------------------------------------------
 const traccarLive = new TraccarLive({ url: process.env.TRACCAR_URL, user: process.env.TRACCAR_USER, password: process.env.TRACCAR_PASSWORD });
@@ -380,6 +389,15 @@ async function functionsApi(req, res, user, name) {
     }
   }
 
+  if (name === 'sensorControl') {
+    // Panel de Track4Race: ver y mandar órdenes a los sensores de un iPhone.
+    assertAdmin(user);
+    const input = await body(req);
+    const deviceId = String(input.deviceId || '').toUpperCase();
+    if (!DEVICE_ID.test(deviceId)) return json(res, 400, { error: 'Este dispositivo no es de Location4Race' });
+    if (input.action && input.action !== 'get') sensorControl.enqueue(deviceId, input.action, input.sensorIds, user.email);
+    return json(res, 200, sensorControl.state(deviceId));
+  }
   if (name === 'saveLocation4RaceDevice') {
     const result = await handleLocation4RaceFunction({ name, input: await body(req), user, readDb, writeDb });
     if (result.handled) return json(res, result.status, result.body);
@@ -490,6 +508,13 @@ const server = http.createServer(async (req, res) => {
       return json(res, 200, { success: true });
     }
     if (req.method === 'GET' && url.pathname === '/api/live/runners') return liveRunnersStream(req, res, url);
+    // Location4Race (iPhone del corredor): informe de sensores + órdenes pendientes.
+    if (req.method === 'POST' && url.pathname === '/api/l4r/sensors') {
+      const input = await body(req);
+      const deviceId = String(input.device || '').toUpperCase();
+      if (!isKnownL4RDevice(deviceId)) return json(res, 404, { error: 'Dispositivo no autorizado' });
+      return json(res, 200, { commands: sensorControl.report(deviceId, input) });
+    }
     const user = session(req);
     if (url.pathname.startsWith('/api/') && !user) return json(res, 401, { error: 'Autenticación requerida' });
     if (req.method === 'GET' && url.pathname === '/api/auth/me') { const account = readDb().User.find((u) => u.id === user.id); return account ? json(res, 200, publicUser(account)) : json(res, 401, { error: 'Sesión no válida' }); }

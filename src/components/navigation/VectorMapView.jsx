@@ -9,6 +9,7 @@ import { useRainForecast } from "@/lib/useRainForecast";
 import { useWindAlongRoute } from "@/lib/useWindAlongRoute";
 import { WIND_KIND_COLORS, cardinal, relativeWind, routeBearingAt } from "@/lib/windAlongRoute.mjs";
 import WindSummary from "./WindSummary";
+import DraggablePanel from "./DraggablePanel";
 import RainTimeline from "./RainTimeline";
 
 let offlineProtocolReady = false;
@@ -426,6 +427,10 @@ export default function VectorMapView({
   // Previsión en varios puntos del GPX a la hora a la que vas a pasar. La ruta
   // se colorea según cómo te da el viento en el sentido de la marcha (rojo en
   // contra, ámbar lateral, verde a favor) y las etiquetas dan la velocidad.
+  // El aviso se puede cerrar y quedan solo las flechas y la ruta coloreada.
+  // Al volver a activar "Viento" el aviso vuelve a salir.
+  const [windPanelClosed, setWindPanelClosed] = useState(false);
+  useEffect(() => { if (!showWindArrows) setWindPanelClosed(false); }, [showWindArrows]);
   const wind = useWindAlongRoute(waypoints, showWindArrows, { position: currentPosition, speedKmh, fallbackWind: windData });
   useEffect(() => {
     const map = mapRef.current;
@@ -703,13 +708,23 @@ export default function VectorMapView({
           No hay mapa guardado en este dispositivo y no hay conexión. Abre la ruta una vez con cobertura para descargarla.
         </div>
       )}
-      {(showRainRadar || showWindArrows) && (
+      {showWindArrows && !windPanelClosed && (
+        <DraggablePanel
+          storageKey="track4race:wind-summary-layout"
+          panelClassName="z-[1002]"
+          className={`absolute left-2 z-[1002] ${profileVisible ? "t4r-rain-over-profile" : "bottom-8"} ${showRainRadar ? "t4r-wind-above-rain" : ""}`}
+        >
+          <div style={{ width: "min(290px, calc(100vw - 140px))" }}>
+            <WindSummary wind={wind} onClose={() => setWindPanelClosed(true)} />
+          </div>
+        </DraggablePanel>
+      )}
+      {showRainRadar && (
         <div
           className={`absolute left-1/2 z-[1001] flex -translate-x-1/2 flex-col gap-1.5 ${profileVisible ? "t4r-rain-over-profile" : "bottom-8"}`}
           style={{ width: "min(380px, calc(100% - 120px))", minWidth: 250 }}
           onPointerDown={(e) => e.stopPropagation()}
         >
-          {showWindArrows && <WindSummary wind={wind} />}
           {showRainRadar && (
             <RainTimeline
               rain={rain}
@@ -736,7 +751,8 @@ export default function VectorMapView({
       <style>{`.t4r-vector-marker{cursor:pointer;line-height:0}.t4r-vector-map .maplibregl-ctrl-attrib{font-size:10px}
         .t4r-pegman-over-profile,.t4r-rain-over-profile{bottom:calc(clamp(120px, 24vh, 240px) + 8px)}
         @media (max-width:640px){.t4r-pegman-over-profile,.t4r-rain-over-profile{bottom:calc(clamp(100px, 21vh, 180px) + 8px)}}
-        @media (max-height:500px) and (orientation:landscape){.t4r-pegman-over-profile,.t4r-rain-over-profile{bottom:calc(clamp(110px, 34vh, 160px) + 6px)}}`}</style>
+        @media (max-height:500px) and (orientation:landscape){.t4r-pegman-over-profile,.t4r-rain-over-profile{bottom:calc(clamp(110px, 34vh, 160px) + 6px)}}
+        .t4r-wind-above-rain{margin-bottom:112px}`}</style>
     </div>
   );
 }

@@ -1,5 +1,6 @@
 
 import React, { useState, useRef, useEffect, useCallback } from "react";
+import { computeProfileSegments, segmentAt, BANDS } from "./profileSegments.mjs";
 import { AreaChart, Area, XAxis, YAxis, ResponsiveContainer, ReferenceLine, Tooltip as RechartsTooltip, ReferenceDot, ReferenceArea } from "recharts";
 import { X, Plus, Minus, ChevronsLeft, ChevronsRight, Expand } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -190,6 +191,17 @@ const CustomXAxisTick = ({ x, y, payload }) => {
 };
 
 
+
+// Tramos por rampas (colores v2), guardados por ruta y nivel de detalle.
+const segmentCache = new WeakMap();
+function cachedSegments(waypoints, visibleKm) {
+  const bucket = visibleKm < 6 ? 4 : visibleKm < 15 ? 10 : visibleKm < 40 ? 25 : visibleKm < 90 ? 60 : 150;
+  let byBucket = segmentCache.get(waypoints);
+  if (!byBucket) { byBucket = new Map(); segmentCache.set(waypoints, byBucket); }
+  if (!byBucket.has(bucket)) byBucket.set(bucket, computeProfileSegments(waypoints, { visibleKm: bucket }));
+  return byBucket.get(bucket);
+}
+
 export default function ElevationProfile({
   gpxTrack,
   currentPosition,
@@ -199,7 +211,8 @@ export default function ElevationProfile({
   onPoiClick,
   elevationSegments = null,
   selectionMode = false,
-  onSegmentSelect
+  onSegmentSelect,
+  colorMode = 'classic'
 }) {
   const { language } = useLanguage(); const en = language === 'en';
   const [clickedPoi, setClickedPoi] = useState(null);
@@ -530,7 +543,11 @@ export default function ElevationProfile({
         <div className="bg-white/80 backdrop-blur-sm border border-slate-200 p-3 rounded-lg shadow-xl">
           <p className="font-semibold text-slate-800">Km {label?.toFixed(1)}</p>
           <p className="text-green-600">Elevación: {payload[0].value?.toFixed(0)}m</p>
-          {grade ? <p className="text-orange-600">{en ? 'Gradient' : 'Pendiente'}: {grade.toFixed(1)}%</p> : null}
+          {v2Segments ? (() => { const seg = segmentAt(v2Segments, label); return seg ? (
+            <p className="font-medium" style={{ color: seg.band === 3 ? '#475569' : seg.color }}>
+              {en ? BANDS[seg.band].en : BANDS[seg.band].es}: {(seg.toKm - seg.fromKm).toFixed(1)} km {en ? 'at' : 'al'} {seg.grade.toFixed(1)} %{Math.abs(seg.maxGrade - seg.grade) >= 1 ? ` · máx. ${seg.maxGrade.toFixed(0)} %` : ''}
+              <span className="block text-xs text-slate-500">km {seg.fromKm.toFixed(1)}–{seg.toKm.toFixed(1)}</span>
+            </p>) : null; })() : grade ? <p className="text-orange-600">{en ? 'Gradient' : 'Pendiente'}: {grade.toFixed(1)}%</p> : null}
           {climbSegment && <p className="text-red-600 font-medium">Subida: {climbSegment.grade_percent?.toFixed(1)}% ({climbSegment.elevation_gain?.toFixed(0)}m)</p>}
         </div>);
 
@@ -552,7 +569,18 @@ export default function ElevationProfile({
     return "#10b981";
   };
 
+  const isV2 = colorMode === 'v2';
+  const v2Segments = isV2 ? cachedSegments(gpxTrack.waypoints, Math.max(0.5, maxDomain - minDomain)) : null;
   const createDynamicGradient = () => {
+    if (v2Segments && v2Segments.length) {
+      // Bordes nítidos: dos paradas del mismo color en cada tramo.
+      const startKm = data[0]?.distance || 0;
+      const span = Math.max(0.001, (data[data.length - 1]?.distance || totalDistance) - startKm);
+      return v2Segments.flatMap((seg, i) => [
+        <stop key={`v2a-${i}`} offset={`${((seg.fromKm - startKm) / span) * 100}%`} stopColor={seg.color} stopOpacity={0.9} />,
+        <stop key={`v2b-${i}`} offset={`${((seg.toKm - startKm) / span) * 100}%`} stopColor={seg.color} stopOpacity={0.9} />,
+      ]);
+    }
     return data.map((point, index) =>
     <stop key={`stop-${index}`} offset={`${point.distance / totalDistance * 100}%`} stopColor={getGradeColor(point.grade)} stopOpacity={0.8} />
     );

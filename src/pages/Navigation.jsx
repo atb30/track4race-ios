@@ -580,6 +580,15 @@ export default function Navigation() {
     try { localStorage.setItem('track4race:runners-collapsed', value ? '0' : '1'); } catch { /* sin almacenamiento */ }
     return !value;
   });
+  // Vista previa de los colores nuevos del perfil (se recuerda en el dispositivo).
+  const [profileColorMode, setProfileColorMode] = useState(() => {
+    try { return localStorage.getItem('track4race:profile-colors') === 'v2' ? 'v2' : 'classic'; } catch { return 'classic'; }
+  });
+  const toggleProfileColors = () => setProfileColorMode((mode) => {
+    const next = mode === 'v2' ? 'classic' : 'v2';
+    try { localStorage.setItem('track4race:profile-colors', next); } catch { /* sin almacenamiento */ }
+    return next;
+  });
   const listsRef = useRef(null);
   const splitDragRef = useRef(null);
   const lastSplitTapRef = useRef(0);
@@ -2760,7 +2769,13 @@ export default function Navigation() {
           {/* Elevation Profile - RESPONSIVE HEIGHT */}
           {showElevationProfile && (
             <div className="navigation-elevation-profile absolute left-0 w-full h-32 sm:h-48 pointer-events-none z-[1001]">
-              <div className="absolute top-2 left-2 pointer-events-auto z-10">
+              <div className="absolute top-2 left-2 pointer-events-auto z-10 flex items-center gap-1.5">
+                {/* Vista previa: colores por rampas reales (v2) */}
+                <Button variant="outline" size="sm" onClick={toggleProfileColors}
+                  className={`shadow-lg text-xs ${profileColorMode === 'v2' ? 'bg-[#0F3D7A] text-white border-[#0F3D7A] hover:bg-[#0B2F5E] hover:text-white' : 'bg-white/90 backdrop-blur-sm text-slate-700 border-slate-200 hover:bg-white'}`}
+                  title={language === 'en' ? 'Preview: profile colours by real ramps' : 'Vista previa: colores del perfil por rampas reales'}>
+                  {language === 'en' ? 'New profile (test)' : 'Perfil nuevo (prueba)'}
+                </Button>
                 <Button variant={selectionMode ? "default" : "outline"} size="sm" onClick={() => setSelectionMode(!selectionMode)}
                   className={`flex items-center gap-2 shadow-lg ${selectionMode ? 'bg-blue-600 hover:bg-blue-700 text-white' : 'bg-white/90 backdrop-blur-sm text-slate-700 hover:bg-white border-slate-200'}`}
                   title={selectionMode ? "Salir del modo selección" : "Activar modo selección"}>
@@ -2769,7 +2784,7 @@ export default function Navigation() {
                 </Button>
               </div>
               <div className="h-full w-full pointer-events-auto">
-                <ElevationProfile gpxTrack={activeTrack} currentPosition={currentPosition}
+                <ElevationProfile gpxTrack={activeTrack} currentPosition={currentPosition} colorMode={profileColorMode}
                   pois={showPois ? pois.filter(p => !p.gpx_track_id || p.gpx_track_id === activeTrack?.id) : []}
                   poiTypes={poiTypes} runners={showRunners ? runnersOnTrack : []}
                   onPoiClick={selectionMode ? null : handlePoiClickFromProfile}

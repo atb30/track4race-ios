@@ -1,11 +1,14 @@
 import React from "react";
-import { Wind, CloudRain, ArrowBigUp } from "lucide-react";
+import { Wind, CloudRain } from "lucide-react";
 import { useLanguage } from "@/lib/LanguageContext";
 
+const START_ICON = "https://qtrypzzcjebvfcihiynt.supabase.co/storage/v1/object/public/base44-prod/public/547c0e081_salida.png";
+const FINISH_ICON = "https://qtrypzzcjebvfcihiynt.supabase.co/storage/v1/object/public/base44-prod/public/606446fa4_llegada.png";
+
 const getWindColor = (speedKmh) => {
-  if (speedKmh >= 40) return '#ef4444';
-  if (speedKmh >= 25) return '#f59e0b';
-  return '#3b82f6';
+  if (speedKmh >= 40) return '#dc2626';
+  if (speedKmh >= 25) return '#d97706';
+  return '#0F3D7A';
 };
 
 const getCardinalDirection = (direction) => {
@@ -14,86 +17,82 @@ const getCardinalDirection = (direction) => {
   return directions[index];
 };
 
-export default function WeatherPanel({ isFetchingWeather, windData, weatherError, rainForecast }) {
-  const { language } = useLanguage(); const en = language === 'en';
+function Cell({ label, icon, children, className = "" }) {
   return (
-    <div className="border-b border-slate-800">
-      <div className="grid grid-cols-2">
-        {/* Wind Cell */}
-        <div className="bg-white p-1 sm:p-2 md:p-4 lg:p-3 border-r border-slate-800">
-          <div className="flex justify-between items-center mb-1">
-            <div className="text-xs text-slate-500 uppercase tracking-wide flex items-center gap-1">
-              <Wind className="w-3 h-3 sm:w-4 sm:h-4"/> {en ? 'Current Wind' : 'Viento Actual'}
-            </div>
-          </div>
-          {isFetchingWeather && !windData ? (
-            <div className="text-center text-xs text-slate-500 py-2 h-[40px] sm:h-[60px] md:h-[80px] flex items-center justify-center">{en ? 'Loading...' : 'Cargando...'}</div>
-          ) : weatherError ? (
-            <div className="text-center text-xs text-red-500 py-2 h-[40px] sm:h-[60px] md:h-[80px] flex items-center justify-center">{weatherError}</div>
-          ) : windData ? (
-            <div className="flex items-center justify-center gap-2 sm:gap-4 py-1">
-              <div className="text-center">
-                <div className="text-lg sm:text-2xl md:text-4xl font-bold" style={{ color: getWindColor(windData.speedKmh) }}>
-                  {windData.speedKmh.toFixed(0)}
-                </div>
-                <div className="text-xs text-slate-500 -mt-1">km/h</div>
-              </div>
-              <div className="flex flex-col items-center">
-                <div
-                  className="w-6 h-6 sm:w-8 sm:h-8 md:w-10 md:h-10 flex items-center justify-center"
-                  style={{
-                    // La dirección meteorológica es de dónde procede el viento;
-                    // la flecha representa hacia dónde se desplaza.
-                    transform: `rotate(${(Number(windData.direction) + 180) % 360}deg)`,
-                    transition: 'transform 0.5s ease-out'
-                  }}
-                >
-                  <ArrowBigUp
-                    className="w-full h-full drop-shadow-md"
-                    fill={getWindColor(windData.speedKmh)}
-                    stroke="white"
-                    strokeWidth={0.5}
-                  />
-                </div>
-                <span className="text-xs font-bold mt-1 text-slate-600">
-                  {getCardinalDirection(windData.direction)}
-                </span>
-              </div>
-            </div>
-          ) : (
-            <div className="text-center text-xs text-slate-500 py-2 h-[40px] sm:h-[60px] md:h-[80px] flex items-center justify-center">{en ? 'Waiting for GPS...' : 'Esperando GPS...'}</div>
-          )}
-        </div>
-        {/* Rain Forecast Cell */}
-        <div className="bg-white p-1 sm:p-2 md:p-4 lg:p-3">
-          <div className="flex justify-between items-center mb-1">
-            <div className="text-xs text-slate-500 uppercase tracking-wide flex items-center gap-1">
-              <CloudRain className="w-3 h-3 sm:w-4 sm:h-4"/> {en ? 'Rain (3h)' : 'Lluvia (3h)'}
-            </div>
-          </div>
-          {isFetchingWeather && !rainForecast ? (
-            <div className="text-center text-xs text-slate-500 py-2 h-[40px] sm:h-[60px] md:h-[80px] flex items-center justify-center">{en ? 'Calculating...' : 'Calculando...'}</div>
-          ) : weatherError ? (
-            <div className="text-center text-xs text-red-500 py-2 h-[40px] sm:h-[60px] md:h-[80px] flex items-center justify-center">{weatherError}</div>
-          ) : rainForecast ? (
-            <div className="flex items-center justify-center gap-2 sm:gap-4 py-1">
-              <div className="text-center">
-                <div className="text-lg sm:text-2xl md:text-4xl font-bold text-blue-600">
-                  {rainForecast.probability.toFixed(0)}%
-                </div>
-                {rainForecast.probability > 0 && (
-                  <div className="text-xs text-slate-500 -mt-1 capitalize">
-                    {rainForecast.intensity}
-                  </div>
-                )}
-              </div>
-            </div>
-          ) : (
-            <div className="text-center text-xs text-slate-500 py-2 h-[40px] sm:h-[60px] md:h-[80px] flex items-center justify-center">{en ? 'Waiting...' : 'Esperando...'}</div>
-          )}
-        </div>
+    <div className={`t4r-stat bg-white px-2.5 py-1.5 min-w-0 ${className}`}>
+      <div className="t4r-stat-label flex items-center gap-1.5 text-[10px] sm:text-[11px] font-semibold uppercase tracking-wide text-[#5B6474]">
+        {icon}{label}
       </div>
-      <div className="bg-white px-2 pb-1 text-right text-[10px] leading-none text-slate-400">
+      {children}
+    </div>
+  );
+}
+
+const placeholder = (text, error = false) => (
+  <div className={`t4r-stat-wait flex h-9 items-center text-xs ${error ? 'text-red-600' : 'text-[#5B6474]'}`}>{text}</div>
+);
+
+/**
+ * Bloque de datos de la barra lateral (tema Track4Race): recorridos, faltan,
+ * viento y lluvia en un único bloque con separadores finos. Mantiene los
+ * iconos originales de salida y meta.
+ */
+export default function SidebarStats({ currentKm, remainingKm, totalKm, isFetchingWeather, windData, weatherError, rainForecast }) {
+  const { language } = useLanguage(); const en = language === 'en';
+  const progress = totalKm > 0 ? Math.min(100, Math.max(0, (currentKm / totalKm) * 100)) : 0;
+  return (
+    <div className="t4r-stats m-1.5 mb-1 overflow-hidden rounded-[14px] border border-[#E3E7ED] bg-[#E3E7ED]">
+      <div className="grid grid-cols-2 gap-px">
+        <Cell label={en ? 'Traveled' : 'Recorridos'} icon={<span className="h-2 w-2 rounded-sm bg-green-600" />}>
+          <div className="flex items-center justify-between gap-1">
+            <div className="min-w-0 whitespace-nowrap"><span className="t4r-stat-value font-bold tabular-nums text-[#111827]">{currentKm.toFixed(1)}</span><span className="ml-1 text-xs text-[#5B6474]">km</span></div>
+            <img src={START_ICON} alt={en ? 'Start' : 'Salida'} className="t4r-stat-icon h-8 w-8 shrink-0 object-contain" />
+          </div>
+          <div className="mt-1 h-1.5 rounded-full bg-[#EEF1F5]"><div className="h-1.5 rounded-full bg-[#0F3D7A]" style={{ width: `${progress}%` }} /></div>
+        </Cell>
+        <Cell label={en ? 'Remaining' : 'Faltan'} icon={<span className="h-2 w-2 rounded-sm bg-[#111827]" />}>
+          <div className="flex items-center justify-between gap-1">
+            <div className="min-w-0 whitespace-nowrap"><span className="t4r-stat-value font-bold tabular-nums text-[#111827]">{Math.max(0, remainingKm).toFixed(1)}</span><span className="ml-1 text-xs text-[#5B6474]">km</span></div>
+            <img src={FINISH_ICON} alt={en ? 'Finish' : 'Meta'} className="t4r-stat-icon h-8 w-8 shrink-0 object-contain" />
+          </div>
+          <div className="mt-0.5 text-[10px] tabular-nums text-[#5B6474]">{Math.round(progress)} % {en ? 'done' : 'completado'}</div>
+        </Cell>
+
+        <Cell label={en ? 'Wind' : 'Viento'} icon={<Wind className="h-3 w-3" />}>
+          {isFetchingWeather && !windData ? placeholder(en ? 'Loading...' : 'Cargando...')
+            : weatherError ? placeholder(weatherError, true)
+            : windData ? (
+              <div className="flex items-center gap-2">
+                <div className="t4r-stat-badge flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-[#E3ECF8]">
+                  {/* De dónde viene el viento → la flecha apunta hacia dónde sopla. */}
+                  <svg viewBox="0 0 24 24" className="h-5 w-5" style={{ transform: `rotate(${(Number(windData.direction) + 180) % 360}deg)`, transition: 'transform .5s ease-out' }} aria-hidden="true">
+                    <path d="M12 2 L19 20 L12 15.5 L5 20 Z" fill={getWindColor(windData.speedKmh)} />
+                  </svg>
+                </div>
+                <div className="min-w-0 leading-tight">
+                  <div className="whitespace-nowrap"><span className="t4r-stat-value-sm font-bold tabular-nums" style={{ color: getWindColor(windData.speedKmh) }}>{windData.speedKmh.toFixed(0)}</span><span className="ml-1 text-[11px] text-[#5B6474]">km/h</span></div>
+                  <div className="text-[11px] font-semibold text-[#111827]">{getCardinalDirection(windData.direction)} · {Math.round(windData.direction)}°</div>
+                </div>
+              </div>
+            ) : placeholder(en ? 'Waiting for GPS...' : 'Esperando GPS...')}
+        </Cell>
+        <Cell label={en ? 'Rain (3h)' : 'Lluvia (3h)'} icon={<CloudRain className="h-3 w-3" />}>
+          {isFetchingWeather && !rainForecast ? placeholder(en ? 'Calculating...' : 'Calculando...')
+            : weatherError ? placeholder(weatherError, true)
+            : rainForecast ? (
+              <div className="flex items-center gap-2">
+                <div className="t4r-stat-badge flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-[#E3ECF8]">
+                  <CloudRain className="h-5 w-5 text-[#0F3D7A]" />
+                </div>
+                <div className="min-w-0 leading-tight">
+                  <div className="whitespace-nowrap"><span className="t4r-stat-value-sm font-bold tabular-nums text-[#111827]">{rainForecast.probability.toFixed(0)}</span><span className="ml-0.5 text-[11px] text-[#5B6474]">%</span></div>
+                  <div className="truncate text-[11px] font-semibold capitalize text-[#0F3D7A]">{rainForecast.probability > 0 ? rainForecast.intensity : (en ? 'no rain' : 'sin lluvia')}</div>
+                </div>
+              </div>
+            ) : placeholder(en ? 'Waiting...' : 'Esperando...')}
+        </Cell>
+      </div>
+      <div className="bg-white px-2 pb-1 text-right text-[9px] leading-none text-slate-400">
         <a href="https://open-meteo.com/" target="_blank" rel="noreferrer" className="hover:text-slate-600">
           {en ? 'Weather data: Open-Meteo.com' : 'Datos meteorológicos: Open-Meteo.com'}
         </a>

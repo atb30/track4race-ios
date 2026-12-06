@@ -162,7 +162,7 @@ export default function PoiForm({
           <CardContent className="p-6 overflow-y-auto">
             {!canCreateTypes && (
               <div className="mb-4 p-3 bg-blue-50 border border-blue-200 rounded-lg">
-                <p className="text-sm text-blue-700">
+                <p className="text-sm text-[#0F3D7A]">
                   ℹ️ {en ? 'You can only use existing POI types. Contact an administrator if you need a new type.' : 'Solo puedes usar tipos de POI existentes. Si necesitas un nuevo tipo, contacta con el administrador.'}
                 </p>
               </div>
@@ -264,7 +264,7 @@ export default function PoiForm({
                   </Button>
                   <Button 
                     type="submit" 
-                    className="flex-1 bg-blue-600 hover:bg-blue-700" 
+                    className="flex-1 bg-[#0F3D7A] hover:bg-[#0B2F5E]" 
                     disabled={isSubmitting || poiTypes.length === 0}
                   >
                     {isSubmitting ? (

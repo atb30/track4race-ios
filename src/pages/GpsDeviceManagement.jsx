@@ -413,7 +413,7 @@ export default function GpsDeviceManagement() {
                 
                 <div className="bg-blue-50 border border-blue-200 rounded-lg p-4">
                   <h3 className="font-semibold text-blue-800 mb-2">{en ? 'Device Requirements:' : 'Requisitos del Dispositivo:'}</h3>
-                  <ul className="list-disc list-inside space-y-1 text-blue-700">
+                  <ul className="list-disc list-inside space-y-1 text-[#0F3D7A]">
                     <li>{en ? 'Active SIM card with mobile data' : 'Tarjeta SIM activa con datos móviles'}</li>
                     <li>{en ? 'Enough credit to receive configuration SMS' : 'Saldo suficiente para recibir SMS de configuración'}</li>
                     <li>{en ? 'GPS antenna with a clear signal (outdoors recommended)' : 'Antena GPS con señal clara (exterior recomendado)'}</li>

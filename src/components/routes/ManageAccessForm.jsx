@@ -110,7 +110,7 @@ export default function ManageAccessForm({
                             checked={isOwner || selectedUserEmails.includes(user.email)}
                             onChange={() => !isOwner && handleUserSelection(user.email)}
                             disabled={isOwner}
-                            className="w-4 h-4 text-blue-600 bg-slate-100 border-slate-300 rounded focus:ring-blue-500 disabled:opacity-60"
+                            className="w-4 h-4 text-[#0F3D7A] bg-slate-100 border-slate-300 rounded focus:ring-blue-500 disabled:opacity-60"
                           />
                           <Label
                             htmlFor={`user-access-${user.id}`}
@@ -121,7 +121,7 @@ export default function ManageAccessForm({
                               ({user.email})
                             </span>
                             {isOwner && (
-                              <span className="text-xs font-semibold text-blue-600 bg-blue-100 px-1.5 py-0.5 rounded">
+                              <span className="text-xs font-semibold text-[#0F3D7A] bg-blue-100 px-1.5 py-0.5 rounded">
                                 {en ? 'Owner' : 'Propietario'}
                               </span>
                             )}
@@ -138,7 +138,7 @@ export default function ManageAccessForm({
               <Button type="button" variant="outline" onClick={onCancel} className="flex-1" disabled={isSubmitting}>
                 {en ? 'Cancel' : 'Cancelar'}
               </Button>
-              <Button type="submit" className="flex-1 bg-blue-600 hover:bg-blue-700" disabled={isSubmitting}>
+              <Button type="submit" className="flex-1 bg-[#0F3D7A] hover:bg-[#0B2F5E]" disabled={isSubmitting}>
                 {isSubmitting ? (en ? 'Saving...' : 'Guardando...') : <><Save className="w-4 h-4 mr-2" /> {en ? 'Save Changes' : 'Guardar Cambios'}</>}
               </Button>
             </div>

@@ -190,14 +190,14 @@ export default function GpsDeviceForm({ device, runners, teams, onSave, onCancel
                   id="is_active"
                   checked={formData.is_active}
                   onChange={(e) => handleInputChange("is_active", e.target.checked)}
-                  className="w-4 h-4 text-blue-600 bg-slate-100 border-slate-300 rounded focus:ring-blue-500"
+                  className="w-4 h-4 text-[#0F3D7A] bg-slate-100 border-slate-300 rounded focus:ring-blue-500"
                 />
                 <Label htmlFor="is_active" className="text-slate-600 cursor-pointer">{en ? 'Active device' : 'Dispositivo activo'}</Label>
               </div>
             </CardContent>
             <div className="p-6 pt-0 flex gap-3">
               <Button type="button" variant="outline" onClick={onCancel} className="flex-1" disabled={isSubmitting}>{en ? 'Cancel' : 'Cancelar'}</Button>
-              <Button type="submit" className="flex-1 bg-blue-600 hover:bg-blue-700" disabled={isSubmitting}>
+              <Button type="submit" className="flex-1 bg-[#0F3D7A] hover:bg-[#0B2F5E]" disabled={isSubmitting}>
                 {isSubmitting ? (en ? "Saving..." : "Guardando...") : (<><Save className="w-4 h-4 mr-2" />{device ? (en ? "Update" : "Actualizar") : (en ? "Create" : "Crear")}</>)}
               </Button>
             </div>

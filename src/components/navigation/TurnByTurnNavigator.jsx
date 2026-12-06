@@ -81,7 +81,7 @@ function RoundaboutIcon({ exit, relativeTurn = null, compact = false, className 
         <polygon points={`${hx},${hy} ${tx + px},${ty + py} ${tx - px},${ty - py}`} fill="currentColor" />
       </svg>
       {!compact && (
-        <span className="absolute -right-1 -top-1 min-w-5 h-5 px-1 rounded-full bg-white text-blue-700 text-xs font-black flex items-center justify-center">{exit}</span>
+        <span className="absolute -right-1 -top-1 min-w-5 h-5 px-1 rounded-full bg-white text-[#0F3D7A] text-xs font-black flex items-center justify-center shadow">{exit}</span>
       )}
     </div>
   );
@@ -420,10 +420,10 @@ export default function TurnByTurnNavigator({ gpxTrack, currentPosition, current
   const nextGap = followingManeuver ? formatNavigationDistance(followingManeuver.distance - nextManeuver.distance) : null;
 
   return (
-    <div className={`rounded-2xl shadow-2xl overflow-hidden border border-white/20 ${isNow ? "bg-blue-600" : "bg-slate-900"} text-white`} role="status" aria-live="polite">
+    <div className={`rounded-[20px] shadow-xl overflow-hidden border ${isNow ? "bg-[#0F3D7A] text-white border-[#0F3D7A]" : "bg-white text-[#111827] border-[#E3E7ED]"}`} role="status" aria-live="polite">
       <div className="flex items-center gap-4 p-3 sm:p-4">
         {/* Turn icon */}
-        <div className={`w-16 h-16 sm:w-20 sm:h-20 rounded-2xl ${isNow ? "bg-white/20" : "bg-blue-600"} flex items-center justify-center flex-shrink-0`}>
+        <div className={`w-16 h-16 sm:w-20 sm:h-20 rounded-2xl ${isNow ? "bg-white/20" : "bg-[#0F3D7A]"} text-white flex items-center justify-center flex-shrink-0`}>
           {nextManeuver.turnType.type === 'roundabout'
             ? <RoundaboutIcon exit={nextManeuver.turnType.exit} relativeTurn={nextManeuver.turnType.relativeTurn} className="w-12 h-12 sm:w-14 sm:h-14" />
             : <TurnIcon className="w-10 h-10 sm:w-12 sm:h-12" aria-hidden="true" />}
@@ -431,7 +431,7 @@ export default function TurnByTurnNavigator({ gpxTrack, currentPosition, current
 
         {/* Distance + instruction */}
         <div className="flex-1 min-w-0">
-          <p className={`uppercase tracking-wider font-semibold ${isNow ? 'text-white' : 'text-cyan-300'} text-xs sm:text-sm`}>{phase}</p>
+          <p className={`uppercase tracking-wider font-semibold ${isNow ? 'text-white' : 'text-[#1E5BB8]'} text-xs sm:text-sm`}>{phase}</p>
           <p className="text-xl sm:text-2xl font-bold leading-tight">{turnAction(nextManeuver.turnType, language)}</p>
           {!isNow && <div className="flex items-baseline gap-1 mt-1"><span className="text-3xl sm:text-4xl font-bold leading-none">{distance.value}</span><span className="text-base font-semibold">{distance.unit}</span></div>}
         </div>
@@ -439,25 +439,25 @@ export default function TurnByTurnNavigator({ gpxTrack, currentPosition, current
 
       {/* Following maneuver preview */}
       {followingManeuver && (
-        <div className="bg-black/25 px-3 sm:px-4 py-2.5 flex items-center gap-2 border-t border-white/10">
-          <span className="text-xs text-slate-300">{language === 'en' ? 'Next, in' : 'Después, en'} {nextGap.value} {nextGap.unit}:</span>
+        <div className={`px-3 sm:px-4 py-2.5 flex items-center gap-2 border-t ${isNow ? "bg-black/20 border-white/10" : "bg-[#F3F5F8] border-[#EEF1F5]"}`}>
+          <span className={`text-xs ${isNow ? "text-white/75" : "text-[#5B6474]"}`}>{language === 'en' ? 'Next, in' : 'Después, en'} {nextGap.value} {nextGap.unit}:</span>
           {(() => {
             const NextIcon = getTurnIcon(followingManeuver.turnType);
             return followingManeuver.turnType.type === 'roundabout'
               ? <RoundaboutIcon exit={followingManeuver.turnType.exit} relativeTurn={followingManeuver.turnType.relativeTurn} compact className="w-7 h-7 flex-shrink-0" />
               : <NextIcon className="w-4 h-4 flex-shrink-0" />;
           })()}
-          <span className="text-xs sm:text-sm text-white truncate">{turnAction(followingManeuver.turnType, language)}</span>
+          <span className="text-xs sm:text-sm font-semibold truncate">{turnAction(followingManeuver.turnType, language)}</span>
         </div>
       )}
 
       {/* Distance to finish */}
-      <div className="bg-black/30 px-3 py-1.5 flex items-center justify-between border-t border-white/10">
-        <span className="text-xs text-slate-300 flex items-center gap-1">
+      <div className={`px-3 py-1.5 flex items-center justify-between border-t ${isNow ? "bg-black/25 border-white/10" : "bg-[#F3F5F8] border-[#EEF1F5]"}`}>
+        <span className={`text-xs flex items-center gap-1 ${isNow ? "text-white/75" : "text-[#5B6474]"}`}>
           <Flag className="w-3 h-3" />
           {language === 'en' ? 'Finish' : 'Meta'}
           {/* Origen de las instrucciones: del mapa (Valhalla) o estimadas por la forma del GPX. */}
-          <span className={`ml-2 rounded px-1.5 py-0.5 text-[10px] font-semibold ${nextManeuver?.source === 'valhalla' && !nextManeuver?.againstTraffic ? 'bg-emerald-500/25 text-emerald-200' : 'bg-amber-500/25 text-amber-200'}`}>
+          <span className={`ml-2 rounded px-1.5 py-0.5 text-[10px] font-semibold ${nextManeuver?.source === 'valhalla' && !nextManeuver?.againstTraffic ? (isNow ? 'bg-emerald-500/25 text-emerald-100' : 'bg-emerald-50 text-emerald-700') : (isNow ? 'bg-amber-500/25 text-amber-100' : 'bg-amber-50 text-amber-700')}`}>
             {nextManeuver?.source === 'valhalla'
               ? (nextManeuver?.againstTraffic ? (language === 'en' ? 'Map · against traffic' : 'Mapa · contrasentido') : (language === 'en' ? 'Map' : 'Mapa'))
               : (language === 'en' ? 'Estimated' : 'Estimado')}

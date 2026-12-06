@@ -390,7 +390,7 @@ export default function Routes() {
       <div className="mb-6 sm:mb-8 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div>
           <h1 className="text-2xl sm:text-3xl font-bold text-slate-800 flex items-center gap-3 mb-2">
-            <Route className="w-6 sm:w-8 h-6 sm:h-8 text-blue-600" />
+            <Route className="w-6 sm:w-8 h-6 sm:h-8 text-[#0F3D7A]" />
             {t.routes}
           </h1>
           <p className="text-slate-500 text-sm sm:text-base">
@@ -411,7 +411,7 @@ export default function Routes() {
           {/* MODIFIED: Show upload button for admin OR users with upload permission */}
           {canUploadRoutes && (
             <Link to={createPageUrl("UploadGpxPage")}>
-              <Button className="bg-blue-600 hover:bg-blue-700 w-full sm:w-auto">
+              <Button className="bg-[#0F3D7A] hover:bg-[#0B2F5E] w-full sm:w-auto">
                 <Plus className="w-4 h-4 mr-2" />
                 {t.upload}
               </Button>
@@ -442,7 +442,7 @@ export default function Routes() {
                   Sube tu primer archivo GPX para comenzar la navegación
                 </p>
                 <Link to={createPageUrl("UploadGpxPage")}>
-                  <Button className="bg-blue-600 hover:bg-blue-700">
+                  <Button className="bg-[#0F3D7A] hover:bg-[#0B2F5E]">
                     <Upload className="w-4 h-4 mr-2" />
                     {t.firstGpx}
                   </Button>
@@ -481,26 +481,26 @@ export default function Routes() {
                   exit={{ opacity: 0, y: -20 }}
                   className="group"
                 >
-                  <Card className={`bg-white hover:bg-slate-50 border-slate-200 hover:border-slate-300 transition-all duration-200 h-full flex flex-col ${
-                    route.is_active ? 'border-blue-500 bg-blue-50' : ''
+                  <Card className={`rounded-2xl bg-white border-[#E3E7ED] hover:border-[#C9D3E0] shadow-sm transition-all duration-200 h-full flex flex-col ${
+                    route.is_active ? 'border-2 border-[#1E5BB8] bg-white hover:bg-white' : ''
                   }`}>
                     <CardHeader className="pb-3">
                       <div className="flex items-start justify-between">
                         <div className="flex-1 min-w-0">
-                          <CardTitle className="text-base sm:text-lg font-bold text-slate-800 group-hover:text-blue-600 transition-colors flex items-center gap-2 flex-wrap">
+                          <CardTitle className="text-base sm:text-lg font-bold text-slate-800 group-hover:text-[#0F3D7A] transition-colors flex items-center gap-2 flex-wrap">
                             <span className="truncate">{route.name}</span>
                             {route.is_active && (
-                              <Badge className="bg-blue-600 text-white text-xs flex-shrink-0">
+                              <Badge className="bg-[#0F3D7A] text-white text-xs flex-shrink-0">
                                 {en ? 'ACTIVE' : 'ACTIVA'}
                               </Badge>
                             )}
                             {isOwner && (
-                              <Badge className="bg-green-600 text-white text-xs flex-shrink-0">
+                              <Badge className="bg-[#E3ECF8] text-[#0F3D7A] hover:bg-[#E3ECF8] text-xs flex-shrink-0">
                                 {en ? 'YOUR ROUTE' : 'TU RUTA'}
                               </Badge>
                             )}
                             {isActivating && (
-                              <Badge className="bg-orange-500 text-white text-xs flex-shrink-0 flex items-center gap-1">
+                              <Badge className="bg-[#1E5BB8] text-white text-xs flex-shrink-0 flex items-center gap-1">
                                 <Loader2 className="w-3 h-3 animate-spin" />
                                 {en ? 'ACTIVATING' : 'ACTIVANDO'}
                               </Badge>
@@ -517,7 +517,7 @@ export default function Routes() {
 
                     <CardContent className="pt-0 flex-1 flex flex-col justify-between">
                       <div className="grid grid-cols-2 gap-2 sm:gap-3 mb-4">
-                        <div className="bg-slate-50 rounded-lg p-2 sm:p-3 border border-slate-200">
+                        <div className="bg-[#F7F8FA] rounded-xl p-2 sm:p-3">
                           <div className="flex items-center gap-2 text-slate-500 mb-1">
                             <MapPin className="w-3 sm:w-4 h-3 sm:h-4" />
                             <span className="text-xs">{en ? 'Distance' : 'Distancia'}</span>
@@ -528,7 +528,7 @@ export default function Routes() {
                           <div className="text-xs text-slate-400">km</div>
                         </div>
                         
-                        <div className="bg-slate-50 rounded-lg p-2 sm:p-3 border border-slate-200">
+                        <div className="bg-[#F7F8FA] rounded-xl p-2 sm:p-3">
                           <div className="flex items-center gap-2 text-slate-500 mb-1">
                             <TrendingUp className="w-3 sm:w-4 h-3 sm:h-4" />
                             <span className="text-xs">{en ? 'Elevation gain' : 'Desnivel'}</span>
@@ -539,7 +539,7 @@ export default function Routes() {
                           <div className="text-xs text-slate-400">m</div>
                         </div>
                         
-                        <div className="bg-slate-50 rounded-lg p-2 sm:p-3 border border-slate-200">
+                        <div className="bg-[#F7F8FA] rounded-xl p-2 sm:p-3">
                           <div className="flex items-center gap-2 text-slate-500 mb-1">
                             <Mountain className="w-3 sm:w-4 h-3 sm:h-4" />
                             <span className="text-xs">{en ? 'Max elevation' : 'Max Alt'}</span>
@@ -549,7 +549,7 @@ export default function Routes() {
                           </div>
                         </div>
                         
-                        <div className="bg-slate-50 rounded-lg p-2 sm:p-3 border border-slate-200">
+                        <div className="bg-[#F7F8FA] rounded-xl p-2 sm:p-3">
                           <div className="flex items-center gap-2 text-slate-500 mb-1">
                             <Clock className="w-3 sm:w-4 h-3 sm:h-4" />
                             <span className="text-xs">{en ? 'Climbs' : 'Subidas'}</span>
@@ -583,8 +583,8 @@ export default function Routes() {
                           size="sm"
                           className={`flex-1 min-w-[120px] text-xs sm:text-sm ${
                             route.is_active || isActivating
-                              ? 'bg-blue-600 text-white cursor-not-allowed' 
-                              : 'bg-blue-600 hover:bg-blue-700 text-white'
+                              ? 'bg-[#0F3D7A] text-white cursor-not-allowed' 
+                              : 'bg-[#0F3D7A] hover:bg-[#0B2F5E] text-white'
                           }`}
                         >
                           {isActivating ? (
@@ -606,7 +606,7 @@ export default function Routes() {
                             <Button
                               size="sm"
                               variant="outline"
-                              className="text-purple-600 hover:text-purple-700 border-slate-300 hover:border-purple-400"
+                              className="text-slate-800 border-[#E3E7ED] hover:bg-[#F3F5F8]"
                               disabled={isActivating}
                             >
                               <MapPin className="w-3 sm:w-4 h-3 sm:h-4 mr-1" />
@@ -622,7 +622,7 @@ export default function Routes() {
                               <Button
                                 size="sm"
                                 variant="outline"
-                                className="text-purple-600 hover:text-purple-700 border-slate-300 hover:border-purple-400"
+                                className="text-slate-800 border-[#E3E7ED] hover:bg-[#F3F5F8]"
                                 disabled={isActivating}
                               >
                                 <MapPin className="w-3 sm:w-4 h-3 sm:h-4" />

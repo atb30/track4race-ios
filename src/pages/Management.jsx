@@ -110,7 +110,7 @@ export default function Management() {
       <div className="mb-6 sm:mb-8 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div>
           <h1 className="text-2xl sm:text-3xl font-bold text-slate-800 flex items-center gap-3 mb-2">
-            <MapPin className="w-6 sm:w-8 h-6 sm:h-8 text-blue-600" />
+            <MapPin className="w-6 sm:w-8 h-6 sm:h-8 text-[#0F3D7A]" />
             {en ? 'Data Management' : 'Gestión de Datos'}
           </h1>
           <p className="text-slate-500 text-sm sm:text-base">
@@ -158,11 +158,11 @@ export default function Management() {
                       <div className="flex items-center gap-4">
                         <RouteIcon className="w-6 h-6 text-slate-400" />
                         <div>
-                          <h3 className="font-medium text-slate-800 group-hover:text-blue-600">{route.name}</h3>
+                          <h3 className="font-medium text-slate-800 group-hover:text-[#0F3D7A]">{route.name}</h3>
                           <p className="text-sm text-slate-500">{poiCount} POI{poiCount !== 1 ? 's' : ''}</p>
                         </div>
                       </div>
-                      <ChevronRight className="w-5 h-5 text-slate-400 group-hover:text-blue-600" />
+                      <ChevronRight className="w-5 h-5 text-slate-400 group-hover:text-[#0F3D7A]" />
                     </Link>
                   )
                 })
@@ -176,7 +176,7 @@ export default function Management() {
              <div className="p-4 flex flex-col sm:flex-row sm:justify-between sm:items-center gap-4 border-b border-slate-200">
                 <h2 className="text-base sm:text-lg font-semibold text-slate-700">{poiTypes.length} Tipos de POI</h2>
                 {userRole === 'admin' && (
-                  <Button onClick={() => { setEditingType(null); setShowTypeForm(true); }} className="bg-blue-600 hover:bg-blue-700 w-full sm:w-auto" size="sm">
+                  <Button onClick={() => { setEditingType(null); setShowTypeForm(true); }} className="bg-[#0F3D7A] hover:bg-[#0B2F5E] w-full sm:w-auto" size="sm">
                       <Plus className="w-4 h-4 mr-2"/>
                       Nuevo Tipo
                   </Button>

@@ -2308,7 +2308,7 @@ export default function Navigation() {
                 size="sm"
                 onClick={captureQuickPoi}
                 disabled={!currentPosition || isOffTrack || poiTypes.length === 0}
-                className="flex items-center gap-1 sm:gap-2 border-cyan-200 bg-cyan-50/70 px-2 text-cyan-800 hover:bg-cyan-100 hover:text-cyan-900 sm:px-3"
+                className="t4r-primary flex items-center gap-1 sm:gap-2 px-2 sm:px-3"
                 title={!currentPosition ? 'Esperando una posición GPS' : isOffTrack ? 'Debes estar sobre la ruta para añadir el POI' : 'Memorizar este PK y añadir un POI'}
               >
                 <Plus className="h-3 w-3 sm:h-4 sm:w-4" />
@@ -2562,34 +2562,36 @@ export default function Navigation() {
               variant="ghost"
               size="icon"
               onClick={enableFollowMode}
-              className={`h-7 w-7 sm:h-10 sm:w-10 rounded-full bg-white/90 backdrop-blur-sm text-slate-700 hover:text-slate-900 hover:bg-white shadow-lg border border-slate-200 ${followMode ? 'bg-blue-100 text-blue-700 border-blue-200' : ''}`}
+              className={`h-7 w-7 sm:h-10 sm:w-10 rounded-[14px] shadow-md border ${followMode ? 'bg-[#0F3D7A] text-white border-[#0F3D7A] hover:bg-[#0B2F5E] hover:text-white' : 'bg-white/95 text-[#0F3D7A] border-[#E3E7ED] hover:bg-white'}`}
               title={language === 'en' ? 'Center on my location' : 'Centrar en mi ubicación'}
             >
               <LocateFixed className="w-3 h-3 sm:w-5 sm:h-5" />
             </Button>
             
-            {/* Zoom Controls - SMALLER ON MOBILE */}
-            <Button
-              variant="ghost"
-              size="icon"
-              onClick={handleZoomIn}
-              className="h-7 w-7 sm:h-10 sm:w-10 rounded-full bg-white/90 backdrop-blur-sm text-slate-700 hover:text-slate-900 hover:bg-white shadow-lg border border-slate-200"
-              title="Acercar zoom"
-              disabled={!mapInstance}
-            >
-              <Plus className="w-3 h-3 sm:w-5 sm:h-5" />
-            </Button>
-            
-            <Button
-              variant="ghost"
-              size="icon"
-              onClick={handleZoomOut}
-              className="h-7 w-7 sm:h-10 sm:w-10 rounded-full bg-white/90 backdrop-blur-sm text-slate-700 hover:text-slate-900 hover:bg-white shadow-lg border border-slate-200"
-              title="Alejar zoom"
-              disabled={!mapInstance}
-            >
-              <Minus className="w-3 h-3 sm:w-5 sm:h-5" />
-            </Button>
+            {/* Zoom + / − en una sola pieza */}
+            <div className="flex flex-col overflow-hidden rounded-[14px] bg-white/95 backdrop-blur-sm shadow-md border border-[#E3E7ED]">
+              <Button
+                variant="ghost"
+                size="icon"
+                onClick={handleZoomIn}
+                className="h-7 w-7 sm:h-10 sm:w-10 rounded-none text-slate-700 hover:text-slate-900 hover:bg-slate-50"
+                title="Acercar zoom"
+                disabled={!mapInstance}
+              >
+                <Plus className="w-3 h-3 sm:w-5 sm:h-5" />
+              </Button>
+              <span className="h-px bg-[#EEF1F5]" aria-hidden="true" />
+              <Button
+                variant="ghost"
+                size="icon"
+                onClick={handleZoomOut}
+                className="h-7 w-7 sm:h-10 sm:w-10 rounded-none text-slate-700 hover:text-slate-900 hover:bg-slate-50"
+                title="Alejar zoom"
+                disabled={!mapInstance}
+              >
+                <Minus className="w-3 h-3 sm:w-5 sm:h-5" />
+              </Button>
+            </div>
 
             {/* 2D / 3D (solo en el mapa de calles) */}
             {(mapType === 'vector' || !isNetworkOnline) && (
@@ -2597,7 +2599,7 @@ export default function Navigation() {
                 variant="ghost"
                 size="icon"
                 onClick={toggleMapViewMode}
-                className={`h-7 w-7 sm:h-10 sm:w-10 rounded-full backdrop-blur-sm shadow-lg border text-[10px] sm:text-xs font-bold ${mapViewMode === '3d' ? 'bg-blue-600 text-white border-blue-600 hover:bg-blue-700' : 'bg-white/90 text-slate-700 border-slate-200 hover:bg-white'}`}
+                className={`h-7 w-7 sm:h-10 sm:w-10 rounded-[14px] backdrop-blur-sm shadow-md border text-[10px] sm:text-xs font-bold ${mapViewMode === '3d' ? 'bg-[#0F3D7A] text-white border-[#0F3D7A] hover:bg-[#0B2F5E] hover:text-white' : 'bg-white/95 text-slate-800 border-[#E3E7ED] hover:bg-white'}`}
                 title={mapViewMode === '3d' ? (language === 'en' ? 'Switch to 2D' : 'Cambiar a 2D') : (language === 'en' ? 'Switch to 3D' : 'Cambiar a 3D')}
               >
                 {mapViewMode === '3d' ? '2D' : '3D'}
@@ -2605,12 +2607,12 @@ export default function Navigation() {
             )}
 
             {/* Manual Rotation Controls - SMALLER */}
-            <div className="flex flex-col gap-1 bg-white/90 backdrop-blur-sm rounded-full p-0.5 shadow-lg border border-slate-200">
+            <div className="flex flex-col gap-0.5 bg-white/95 backdrop-blur-sm rounded-[14px] p-0.5 shadow-md border border-[#E3E7ED]">
               <Button
                 variant="ghost"
                 size="icon"
                 onClick={rotateMapLeft}
-                className="h-5 w-5 sm:h-8 sm:w-8 rounded-full text-slate-700 hover:text-slate-900 hover:bg-white"
+                className="h-5 w-5 sm:h-8 sm:w-8 rounded-[10px] text-slate-700 hover:text-slate-900 hover:bg-slate-50"
                 title="Rotar mapa izquierda"
               >
                 <RotateCcw className="w-2.5 h-2.5 sm:w-4 sm:h-4" />
@@ -2619,7 +2621,7 @@ export default function Navigation() {
                 variant="ghost"
                 size="icon"
                 onClick={rotateMapRight}
-                className="h-5 w-5 sm:h-8 sm:w-8 rounded-full text-slate-700 hover:text-slate-900 hover:bg-white"
+                className="h-5 w-5 sm:h-8 sm:w-8 rounded-[10px] text-slate-700 hover:text-slate-900 hover:bg-slate-50"
                 title="Rotar mapa derecha"
               >
                 <RotateCw className="w-2.5 h-2.5 sm:w-4 sm:h-4" />
@@ -2632,7 +2634,7 @@ export default function Navigation() {
                 variant="ghost"
                 size="icon"
                 onClick={resetMapRotation}
-                className="h-7 w-7 sm:h-10 sm:w-10 rounded-full bg-orange-100/90 backdrop-blur-sm text-orange-700 hover:text-orange-900 hover:bg-orange-200 shadow-lg border border-orange-200"
+                className="h-7 w-7 sm:h-10 sm:w-10 rounded-[14px] bg-[#E3ECF8] backdrop-blur-sm text-[#0F3D7A] hover:bg-[#D5E2F4] shadow-md border border-[#C9D8EF]"
                 title="Resetear rotación (Norte arriba)"
               >
                 <Compass className="w-3 h-3 sm:w-5 sm:h-5" />
@@ -2648,7 +2650,7 @@ export default function Navigation() {
                 variant="ghost"
                 size="icon"
                 onClick={toggleMapOrientation}
-                className={`h-7 w-7 sm:h-10 sm:w-10 rounded-full bg-white/90 backdrop-blur-sm text-slate-700 hover:text-slate-900 hover:bg-white shadow-lg border border-slate-200 ${mapOrientation === 'heading-up' ? 'bg-orange-100 text-orange-700 border-orange-200' : ''}`}
+                className={`h-7 w-7 sm:h-10 sm:w-10 rounded-[14px] backdrop-blur-sm shadow-md border ${mapOrientation === 'heading-up' ? 'bg-[#E3ECF8] text-[#0F3D7A] border-[#C9D8EF]' : 'bg-white/95 text-slate-700 border-[#E3E7ED] hover:bg-white'}`}
                 title={mapOrientation === 'heading-up' ? "Cambiar a Norte Arriba" : "Cambiar a Sentido de Marcha"}
               >
                 <Compass className="w-3 h-3 sm:w-5 sm:h-5" />
@@ -2659,7 +2661,7 @@ export default function Navigation() {
                 variant="ghost"
                 size="sm"
                 onClick={handleFullscreenToggle}
-                className="h-7 sm:h-10 px-1.5 sm:px-4 rounded-full bg-white/90 backdrop-blur-sm text-slate-700 hover:text-slate-900 hover:bg-white flex items-center gap-1 sm:gap-2 shadow-lg border border-slate-200"
+                className="h-7 sm:h-10 px-1.5 sm:px-4 rounded-[14px] bg-white/95 backdrop-blur-sm text-slate-700 hover:text-slate-900 hover:bg-white flex items-center gap-1 sm:gap-2 shadow-md border border-[#E3E7ED]"
               >
                 <Minimize className="w-3 h-3 sm:w-5 sm:h-5" />
                 <span className="text-xs sm:text-sm">{language === 'en' ? 'Sign out' : 'Salir'}</span>
@@ -2792,48 +2794,16 @@ export default function Navigation() {
             </div>
           )}
 
-          {/* Live Stats - RESPONSIVE SIZING */}
-          <div className="border-b border-slate-800">
-            <div className="grid grid-cols-2">
-              <div className="bg-white p-1 sm:p-2 md:p-4 lg:p-3 border-r border-slate-800">
-                <div className="flex justify-between items-center mb-1">
-                  <div className="text-xs text-slate-500 uppercase tracking-wide">{language === 'en' ? 'Traveled' : 'Recorridos'}</div>
-                </div>
-                <div className="flex items-center justify-center gap-1">
-                  <div className="text-lg sm:text-2xl md:text-4xl lg:text-4xl font-bold text-slate-800">{currentKm.toFixed(1)}</div>
-                  <img 
-                    src="https://qtrypzzcjebvfcihiynt.supabase.co/storage/v1/object/public/base44-prod/public/547c0e081_salida.png" 
-                    alt="Salida" 
-                    className="w-4 h-4 sm:w-6 sm:h-6 md:w-12 md:h-12 lg:w-10 lg:h-10"
-                  />
-                </div>
-                <div className="text-xs text-slate-500 -mt-1">km</div>
-              </div>
-              <div className="bg-white p-1 sm:p-2 md:p-4 lg:p-3">
-                <div className="flex justify-between items-center mb-1">
-                  <div className="text-xs text-slate-500 uppercase tracking-wide">{language === 'en' ? 'Remaining' : 'Faltan'}</div>
-                </div>
-                <div className="flex items-center justify-center gap-1">
-                  <div className="text-lg sm:text-2xl md:text-4xl lg:text-4xl font-bold text-slate-800">{Math.max(0, remainingKm).toFixed(1)}</div>
-                  <img 
-                    src="https://qtrypzzcjebvfcihiynt.supabase.co/storage/v1/object/public/base44-prod/public/606446fa4_llegada.png" 
-                    alt="Meta" 
-                    className="w-4 h-4 sm:w-6 sm:h-6 md:w-12 md:h-12 lg:w-10 lg:h-10"
-                  />
-                </div>
-                <div className="text-xs text-slate-500 -mt-1">km</div>
-              </div>
-            </div>
-          </div>
-
-          {/* Wind and Rain Information Panels - RESPONSIVE */}
+          {/* Datos: recorridos, faltan, viento y lluvia en un solo bloque */}
           <WeatherPanel
+            currentKm={currentKm}
+            remainingKm={remainingKm}
+            totalKm={totalDistanceKm}
             isFetchingWeather={isFetchingWeather}
             windData={windData}
             weatherError={weatherError}
             rainForecast={rainForecast}
           />
-
           {/* NEW: Elevation Segment Viewer - VISUAL PROFILE */}
           {(elevationSegmentView !== 'full' || selectedSegmentRange) && (
             <ElevationSegmentViewer

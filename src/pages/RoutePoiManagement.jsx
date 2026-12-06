@@ -157,7 +157,7 @@ export default function RoutePoiManagement() {
           </div>
           <div className="text-red-500 mb-4">{error}</div>
           {!error.includes("permiso") && ( // Only show retry if it's not a permission error
-            <Button onClick={handleRetry} className="bg-blue-600 hover:bg-blue-700">
+            <Button onClick={handleRetry} className="bg-[#0F3D7A] hover:bg-[#0B2F5E]">
               {en ? 'Retry' : 'Reintentar'}
             </Button>
           )}
@@ -190,8 +190,8 @@ export default function RoutePoiManagement() {
             </Button>
           </Link>
           <h1 className="text-2xl sm:text-3xl font-bold text-slate-800 flex items-center gap-3">
-            <MapPin className="w-6 sm:w-8 h-6 sm:h-8 text-blue-600" />
-            {en ? 'POIs for:' : 'POIs de:'} <span className="text-blue-700">{route?.name || (en ? 'Loading...' : 'Cargando...')}</span>
+            <MapPin className="w-6 sm:w-8 h-6 sm:h-8 text-[#0F3D7A]" />
+            {en ? 'POIs for:' : 'POIs de:'} <span className="text-[#0F3D7A]">{route?.name || (en ? 'Loading...' : 'Cargando...')}</span>
           </h1>
           {userRole !== 'admin' && (
             <p className="text-sm text-slate-500 mt-2">
@@ -211,7 +211,7 @@ export default function RoutePoiManagement() {
                     setEditingPoi(null);
                     setShowPoiForm(true);
                   }}
-                  className="bg-blue-600 hover:bg-blue-700 w-full sm:w-auto"
+                  className="bg-[#0F3D7A] hover:bg-[#0B2F5E] w-full sm:w-auto"
                   size="sm"
               >
                   <Plus className="w-4 h-4 mr-2" />

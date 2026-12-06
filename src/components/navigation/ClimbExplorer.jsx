@@ -77,7 +77,7 @@ function ClimbExplorerContent({ track, googleApiKey }) {
   return (
     <Dialog.Root open={open} onOpenChange={setOpen}>
       <Dialog.Trigger asChild>
-        <Button variant="outline" className="h-11 w-11 rounded-full bg-white text-blue-700 border-blue-200 shadow-lg hover:bg-blue-50" aria-label="Ver subidas del track" title="Subidas del track">
+        <Button variant="outline" className="h-7 w-7 sm:h-10 sm:w-10 rounded-[14px] bg-white/95 text-[#0F3D7A] border-[#E3E7ED] shadow-md hover:bg-white" aria-label="Ver subidas del track" title="Subidas del track">
           <Mountain className="w-5 h-5" />
         </Button>
       </Dialog.Trigger>

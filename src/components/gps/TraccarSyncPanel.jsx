@@ -54,7 +54,7 @@ export default function TraccarSyncPanel({ onTokenError }) {
             onClick={handleImportDevices}
             disabled={isImporting}
             variant="outline"
-            className="border-blue-300 text-blue-700 hover:bg-blue-50"
+            className="border-blue-300 text-[#0F3D7A] hover:bg-blue-50"
             size="sm"
           >
             <RefreshCw className={`w-4 h-4 mr-2 ${isImporting ? 'animate-spin' : ''}`} />

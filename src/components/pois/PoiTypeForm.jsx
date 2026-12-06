@@ -282,7 +282,7 @@ export default function PoiTypeForm({
                     id="show_in_profile"
                     checked={formData.show_in_profile}
                     onChange={(e) => handleInputChange("show_in_profile", e.target.checked)}
-                    className="w-4 h-4 text-blue-600 bg-slate-100 border-slate-300 rounded focus:ring-blue-500 focus:ring-2"
+                    className="w-4 h-4 text-[#0F3D7A] bg-slate-100 border-slate-300 rounded focus:ring-blue-500 focus:ring-2"
                   />
                   <Label htmlFor="show_in_profile" className="text-slate-600 cursor-pointer">
                     {en ? 'Show in elevation profile' : 'Mostrar en perfil de elevación'}
@@ -298,7 +298,7 @@ export default function PoiTypeForm({
                 <Button type="button" variant="outline" onClick={onCancel} className="flex-1" disabled={isSubmitting}>
                   {en ? 'Cancel' : 'Cancelar'}
                 </Button>
-                <Button type="submit" className="flex-1 bg-blue-600 hover:bg-blue-700 text-white" disabled={isSubmitting}>
+                <Button type="submit" className="flex-1 bg-[#0F3D7A] hover:bg-[#0B2F5E] text-white" disabled={isSubmitting}>
                   {isSubmitting ? (
                     <div className="flex items-center gap-2 text-white"><div className="w-4 h-4 border-2 border-white/30 border-t-white rounded-full animate-spin"></div>{en ? 'Saving...' : 'Guardando...'}</div>
                   ) : (

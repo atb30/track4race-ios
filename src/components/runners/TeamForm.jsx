@@ -186,7 +186,7 @@ export default function TeamForm({ team, onSave, onCancel, allUsers = [] }) {
                         id={`user-access-${user.id}`}
                         checked={formData.allowed_user_emails.includes(user.email)}
                         onChange={() => handleUserSelection(user.email)}
-                        className="w-4 h-4 text-blue-600 bg-slate-100 border-slate-300 rounded focus:ring-blue-500"
+                        className="w-4 h-4 text-[#0F3D7A] bg-slate-100 border-slate-300 rounded focus:ring-blue-500"
                       />
                       <Label htmlFor={`user-access-${user.id}`} className="font-normal cursor-pointer flex-1">
                         {user.full_name} <span className="text-slate-500 text-xs">({user.email})</span>
@@ -205,7 +205,7 @@ export default function TeamForm({ team, onSave, onCancel, allUsers = [] }) {
                   id="is_active"
                   checked={formData.is_active}
                   onChange={(e) => handleInputChange("is_active", e.target.checked)}
-                  className="w-4 h-4 text-blue-600 bg-slate-100 border-slate-300 rounded focus:ring-blue-500"
+                  className="w-4 h-4 text-[#0F3D7A] bg-slate-100 border-slate-300 rounded focus:ring-blue-500"
                 />
                 <Label htmlFor="is_active" className="text-slate-600 cursor-pointer">
                   {en ? 'Active team' : 'Equipo activo'}
@@ -216,7 +216,7 @@ export default function TeamForm({ team, onSave, onCancel, allUsers = [] }) {
               <Button type="button" variant="outline" onClick={onCancel} className="flex-1" disabled={isSubmitting}>
                 {en ? 'Cancel' : 'Cancelar'}
               </Button>
-              <Button type="submit" className="flex-1 bg-blue-600 hover:bg-blue-700" disabled={isSubmitting}>
+              <Button type="submit" className="flex-1 bg-[#0F3D7A] hover:bg-[#0B2F5E]" disabled={isSubmitting}>
                 {isSubmitting ? (en ? "Saving..." : "Guardando...") : (
                   <>
                     <Save className="w-4 h-4 mr-2" />

@@ -301,7 +301,7 @@ export default function UserManagement() {
       <div className="flex justify-between items-center mb-8">
         <div>
           <h1 className="text-3xl font-bold text-slate-800 flex items-center gap-3">
-            <Users className="w-8 h-8 text-blue-600" />
+            <Users className="w-8 h-8 text-[#0F3D7A]" />
             {en ? 'User Management' : 'Gestión de Usuarios'}
           </h1>
           <p className="text-slate-500 text-sm sm:text-base">
@@ -312,7 +312,7 @@ export default function UserManagement() {
 
       <Alert className="mb-6 bg-blue-50 border-blue-200">
         <Info className="h-4 w-4 text-blue-500" />
-        <AlertDescription className="text-blue-700">
+        <AlertDescription className="text-[#0F3D7A]">
           <strong>{en ? 'Note:' : 'Nota:'}</strong> {en ? 'To add users, go to Dashboard → Users → Invite User in the Base44 console.' : 'Para añadir nuevos usuarios, ve al Dashboard → Users → Invite User en la consola de base44.'}
         </AlertDescription>
       </Alert>

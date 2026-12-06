@@ -235,7 +235,7 @@ export default function UploadGpxPage() {
             ← {en ? 'Back' : 'Volver'}
           </Button>
           <CardTitle className="text-2xl font-bold text-slate-800 flex items-center gap-3">
-            <Upload className="w-7 h-7 text-blue-600" />
+            <Upload className="w-7 h-7 text-[#0F3D7A]" />
             {en ? 'Upload New GPX Route' : 'Subir Nueva Ruta GPX'}
           </CardTitle>
         </CardHeader>
@@ -327,7 +327,7 @@ export default function UploadGpxPage() {
           </CardContent>
           
           <CardFooter>
-            <Button type="submit" disabled={isUploading} className="w-full bg-blue-600 hover:bg-blue-700">
+            <Button type="submit" disabled={isUploading} className="w-full bg-[#0F3D7A] hover:bg-[#0B2F5E]">
               {isUploading ? (
                 <>
                   <BarChart className="w-4 h-4 mr-2 animate-spin" />

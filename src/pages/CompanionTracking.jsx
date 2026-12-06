@@ -210,7 +210,7 @@ export default function CompanionTracking() {
             <Users className="w-16 h-16 mx-auto mb-6 text-slate-400" />
             <h2 className="text-xl font-semibold text-slate-800 mb-3">{en ? 'No team access' : 'Sin acceso a equipos'}</h2>
             <p className="text-slate-500 mb-6 text-sm">{en ? 'You do not have permission to track any team.' : 'No tienes permisos para ver el seguimiento de ningún equipo.'}</p>
-            <Link to={createPageUrl("Navigation")}><Button className="bg-blue-600 hover:bg-blue-700 text-white"><ArrowLeft className="w-4 h-4 mr-2" />{en ? 'Back' : 'Volver'}</Button></Link>
+            <Link to={createPageUrl("Navigation")}><Button className="bg-[#0F3D7A] hover:bg-[#0B2F5E] text-white"><ArrowLeft className="w-4 h-4 mr-2" />{en ? 'Back' : 'Volver'}</Button></Link>
         </div>
       </div>
     );
@@ -221,7 +221,7 @@ export default function CompanionTracking() {
       <header className="bg-white border-b border-slate-200 px-4 sm:px-6 py-3">
         <div className="flex items-center justify-between">
           <div className="flex items-center gap-4">
-            <h1 className="text-xl font-bold text-slate-800 flex items-center gap-3"><Satellite className="w-6 h-6 text-blue-600" />{en ? 'GPS Tracking' : 'Seguimiento GPS'}</h1>
+            <h1 className="text-xl font-bold text-slate-800 flex items-center gap-3"><Satellite className="w-6 h-6 text-[#0F3D7A]" />{en ? 'GPS Tracking' : 'Seguimiento GPS'}</h1>
             <Badge variant="secondary">{filteredRunners.length} dispositivos</Badge>
             {summaryInfo && userRole === 'admin' && (
               <div className="flex gap-2">

@@ -106,7 +106,7 @@ export default function GpsConfigurationGuide({ onCancel, language = 'es' }) {
             </Alert>
           </CardContent>
           <div className="p-6 pt-0 mt-auto">
-            <Button onClick={onCancel} className="w-full bg-blue-600 hover:bg-blue-700">
+            <Button onClick={onCancel} className="w-full bg-[#0F3D7A] hover:bg-[#0B2F5E]">
                 {en ? 'Got it' : 'Entendido'}
             </Button>
           </div>

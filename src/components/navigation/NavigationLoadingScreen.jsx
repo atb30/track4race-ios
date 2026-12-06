@@ -11,15 +11,15 @@ export default function NavigationLoadingScreen({ stage = 'checking', error, onR
   const failed = Boolean(error);
   const loading = !empty && !failed;
   return (
-    <div className={`${overlay ? 'fixed inset-0 z-[10000]' : 'min-h-screen'} bg-slate-100 flex items-center justify-center p-5`} aria-busy={loading}>
+    <div className={`${overlay ? 'fixed inset-0 z-[10000]' : 'min-h-screen'} bg-[#F3F5F8] flex items-center justify-center p-5`} aria-busy={loading}>
       <section className="w-full max-w-md rounded-2xl overflow-hidden bg-white border border-slate-200 shadow-xl text-center" aria-label="Preparación de la navegación">
-        <div className="bg-slate-900 px-6 py-5 text-white">
+        <div className="bg-[#0F3D7A] px-6 py-5 text-white">
           <span className="text-lg font-semibold tracking-widest">TRACK<span className="text-cyan-400">4</span>RACE</span>
         </div>
         <div className="px-6 py-8 sm:px-8">
           <img src="/track4race.png" alt="Track4Race" className="h-28 w-full object-contain mb-7" />
           <div role={failed ? 'alert' : 'status'} aria-live="polite">
-            {loading ? <Loader2 className="h-9 w-9 text-blue-600 mx-auto mb-5 animate-spin motion-reduce:animate-none" aria-hidden="true" /> : empty ? <Route className="h-9 w-9 text-blue-600 mx-auto mb-5" aria-hidden="true" /> : <AlertCircle className="h-9 w-9 text-amber-600 mx-auto mb-5" aria-hidden="true" />}
+            {loading ? <Loader2 className="h-9 w-9 text-[#0F3D7A] mx-auto mb-5 animate-spin motion-reduce:animate-none" aria-hidden="true" /> : empty ? <Route className="h-9 w-9 text-blue-600 mx-auto mb-5" aria-hidden="true" /> : <AlertCircle className="h-9 w-9 text-amber-600 mx-auto mb-5" aria-hidden="true" />}
             <h1 className="text-xl font-semibold text-slate-900 mb-3">{failed ? (en ? 'Navigation could not be prepared' : 'No se ha podido preparar la navegación') : empty ? (en ? 'No active routes' : 'No hay rutas activas') : stage === 'checking' ? (en ? 'Checking your routes' : 'Comprobando tus rutas') : (en ? 'Preparing the map' : 'Preparando el mapa')}</h1>
             <p className="text-sm text-slate-600">{error || (empty ? (en ? 'Open the library and activate a route to start navigation.' : 'Abre la biblioteca y activa una ruta para comenzar la navegación.') : stage === 'checking' ? (en ? 'Checking whether an active route is available.' : 'Estamos comprobando si hay una ruta activa para navegar.') : (en ? 'Loading the map and your route. You will enter automatically when it is ready.' : 'Cargando el mapa y el trazado de tu ruta. Entrarás automáticamente cuando esté listo.'))}</p>
           </div>

@@ -124,7 +124,7 @@ export default function AppSettings() {
           </Button>
         </Link>
         <h1 className="text-3xl font-bold text-slate-800 flex items-center gap-3">
-          <Settings className="w-8 h-8 text-blue-600" />
+          <Settings className="w-8 h-8 text-[#0F3D7A]" />
           {en ? 'Application Settings' : 'Configuración de la Aplicación'}
         </h1>
         <p className="text-slate-500 mt-2">
@@ -164,7 +164,7 @@ export default function AppSettings() {
       <Card className="bg-white border-slate-200">
         <CardHeader>
           <CardTitle className="flex items-center gap-2">
-            <Image className="w-5 h-5 text-blue-600" />
+            <Image className="w-5 h-5 text-[#0F3D7A]" />
             {en ? 'Application Logo' : 'Logo de la Aplicación'}
           </CardTitle>
         </CardHeader>
@@ -204,7 +204,7 @@ export default function AppSettings() {
                   <Button 
                     asChild
                     disabled={isUploading}
-                    className="bg-blue-600 hover:bg-blue-700"
+                    className="bg-[#0F3D7A] hover:bg-[#0B2F5E]"
                   >
                     <span>
                       {isUploading ? (

@@ -44,6 +44,7 @@ export function mapRunner(traccarDevice, position, lookups, now = Date.now()) {
     power_watts: telemetryNumber(attributes, ['power', 'powerWatts', 'watts']),
     heart_rate_bpm: telemetryNumber(attributes, ['heartRate', 'heart_rate', 'pulse', 'bpm']),
     cadence_rpm: telemetryNumber(attributes, ['cadence', 'cadenceRpm', 'rpm']),
+    battery_level: telemetryNumber(attributes, ['batteryLevel', 'battery']),
     is_online: traccarDevice.status === 'online',
     position_age_seconds: Number.isFinite(fixMs) ? Math.max(0, Math.round((now - fixMs) / 1000)) : null,
     has_fresh_position: Number.isFinite(fixMs) ? now - fixMs < 10 * 60 * 1000 : false,

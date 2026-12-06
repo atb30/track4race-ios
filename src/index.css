@@ -77,10 +77,10 @@ body {
 
 .navigation-sidebar { position: relative !important; overflow-x: hidden !important; overflow-y: auto !important; -webkit-overflow-scrolling: touch; overscroll-behavior: contain; }
 .navigation-sidebar > .navigation-elevation-selector { z-index: 3000 !important; visibility: visible !important; opacity: 1 !important; }
-/* Las listas (corredores, POIs) no se recortan: crecen con su contenido y es
-   la barra lateral entera la que hace scroll con el dedo. El selector del
-   perfil sigue pegado abajo. */
-.navigation-sidebar .navigation-lists { overflow: visible !important; flex: 1 0 auto !important; min-height: auto !important; }
+/* Listas (corredores y POIs): ocupan el alto que queda (mínimo 260 px; si no
+   cabe, la barra lateral entera hace scroll) y cada una tiene su propio
+   scroll. Una barra divisoria reparte el alto entre las dos. */
+.navigation-sidebar .navigation-lists { overflow: hidden !important; flex: 1 1 0 !important; min-height: 260px !important; display: flex !important; flex-direction: column !important; }
 .navigation-sidebar { touch-action: pan-y; }
 
 .navigation-elevation-profile {

@@ -20,6 +20,7 @@ import { createPageUrl } from "@/utils";
 import MapView from "../components/navigation/MapView";
 import VectorMapView from "../components/navigation/VectorMapView";
 import DraggablePanel from "../components/navigation/DraggablePanel";
+import RunnerFloatingCard from "../components/navigation/RunnerFloatingCard";
 import ElevationProfile from "../components/navigation/ElevationProfile";
 import ElevationSegmentViewer from "../components/navigation/ElevationSegmentViewer";
 import WeatherPanel from "../components/navigation/WeatherPanel";
@@ -551,6 +552,37 @@ export default function Navigation() {
   // el mapa de toda su zona (recorrido + varios km alrededor). Se reanuda solo
   // al recuperar la conexión si quedó a medias.
   const [offlineMapStatus, setOfflineMapStatus] = useState({ state: 'idle', done: 0, total: 0 });
+  // Fichas flotantes de corredores abiertas sobre el mapa (ids).
+  const [openRunnerCards, setOpenRunnerCards] = useState([]);
+  const openRunnerCard = useCallback((id) => setOpenRunnerCards((ids) => (ids.includes(id) ? ids : [...ids, id])), []);
+  const closeRunnerCard = useCallback((id) => setOpenRunnerCards((ids) => ids.filter((x) => x !== id)), []);
+  // Reparto del alto del panel lateral entre corredores y POIs (0,15–0,85).
+  const [listsSplit, setListsSplit] = useState(() => {
+    try { const v = Number(localStorage.getItem('track4race:lists-split')); return v >= 0.15 && v <= 0.85 ? v : 0.5; } catch { return 0.5; }
+  });
+  const listsRef = useRef(null);
+  const splitDragRef = useRef(null);
+  const lastSplitTapRef = useRef(0);
+  const saveListsSplit = (value) => { setListsSplit(value); try { localStorage.setItem('track4race:lists-split', String(value)); } catch { /* sin almacenamiento */ } };
+  const onSplitPointerDown = (event) => {
+    event.preventDefault();
+    const now = Date.now();
+    if (now - lastSplitTapRef.current < 300) { lastSplitTapRef.current = 0; saveListsSplit(0.5); return; }
+    lastSplitTapRef.current = now;
+    splitDragRef.current = { startY: event.clientY, start: listsSplit, height: listsRef.current?.clientHeight || 1 };
+    event.currentTarget.setPointerCapture?.(event.pointerId);
+  };
+  const onSplitPointerMove = (event) => {
+    const drag = splitDragRef.current;
+    if (!drag) return;
+    setListsSplit(Math.min(0.85, Math.max(0.15, drag.start + (event.clientY - drag.startY) / drag.height)));
+  };
+  const onSplitPointerUp = (event) => {
+    if (!splitDragRef.current) return;
+    splitDragRef.current = null;
+    event.currentTarget.releasePointerCapture?.(event.pointerId);
+    setListsSplit((value) => { try { localStorage.setItem('track4race:lists-split', String(value)); } catch { /* sin almacenamiento */ } return value; });
+  };
   useEffect(() => {
     if (!activeTrack?.id || !activeTrack?.waypoints?.length) return undefined;
     let cancelled = false;
@@ -2691,6 +2723,12 @@ export default function Navigation() {
             </DraggablePanel>
           )}
 
+          {/* Fichas flotantes de corredores (se cierran con la X y vuelven a la lista). */}
+          {openRunnerCards.map((id, index) => {
+            const runner = runnersOnTrack.find((r) => r.id === id) || runners.find((r) => r.id === id);
+            return runner ? <RunnerFloatingCard key={`card-${id}`} runner={runner} index={index} language={language} onClose={() => closeRunnerCard(id)} /> : null;
+          })}
+
           {/* Elevation Profile - RESPONSIVE HEIGHT */}
           {showElevationProfile && (
             <div className="navigation-elevation-profile absolute left-0 w-full h-32 sm:h-48 pointer-events-none z-[1001]">
@@ -2784,10 +2822,11 @@ export default function Navigation() {
           )}
 
           {/* Combined Scrollable Area - RESPONSIVE */}
-          <div className="navigation-lists flex-1 min-h-0 overflow-hidden">
+          <div ref={listsRef} className="navigation-lists flex-1 min-h-0 overflow-hidden flex flex-col">
 
             {/* Runners on Track Section - RESPONSIVE TEXT */}
-            <div className="border-b border-slate-800">
+            {/* Corredores: alto ajustable con la barra divisoria y scroll propio. */}
+            <div className="flex flex-col min-h-0 flex-none" style={{ height: `${listsSplit * 100}%` }}>
               <div className="bg-slate-100 p-1 sm:p-2 border-b border-slate-800">
                  <h3 className="text-xs text-slate-500 uppercase font-semibold tracking-wider flex items-center justify-between gap-2">
                   <span className="flex items-center gap-2">
@@ -2811,9 +2850,9 @@ export default function Navigation() {
                   {language === 'en' ? 'Waiting for runners...' : 'Esperando corredores...'}
                 </div>
               ) : (
-                <div className={`divide-y divide-slate-200 ${runnersOnTrack.length > 6 ? 'max-h-[220px] overflow-y-auto overscroll-contain' : ''}`}>
+                <div className="divide-y divide-slate-200 flex-1 min-h-0 overflow-y-auto overscroll-contain" style={{ WebkitOverflowScrolling: 'touch', touchAction: 'pan-y' }}>
                   <NavigationPages items={runnersOnTrack} renderItem={(runner) => (
-                    <div key={`runner-${runner.id}`} onClick={() => setSelectedPoint({ lat: runner.latitude, lng: runner.longitude, runner })} className={`flex items-center justify-between py-1 sm:py-2 px-1 sm:px-2 md:px-3 gap-1 sm:gap-2 cursor-pointer hover:bg-slate-100 ${trackedRunnerId === runner.id ? 'bg-blue-50' : ''}`}>
+                    <div key={`runner-${runner.id}`} title={language === 'en' ? 'Tap to show details on the map' : 'Toca para ver su ficha sobre el mapa'} onClick={() => { setSelectedPoint({ lat: runner.latitude, lng: runner.longitude, runner }); openRunnerCard(runner.id); }} className={`flex items-center justify-between py-1 sm:py-2 px-1 sm:px-2 md:px-3 gap-1 sm:gap-2 cursor-pointer hover:bg-slate-100 ${trackedRunnerId === runner.id ? 'bg-blue-50' : ''}`}>
                       <div className="flex items-center gap-1 sm:gap-2 min-w-0">
                         <div 
                           className="w-2 h-2 sm:w-3 sm:h-3 rounded-full flex-shrink-0" 
@@ -2850,8 +2889,23 @@ export default function Navigation() {
               )}
             </div>
 
+            {/* Barra divisoria: arrastra para repartir el alto; doble toque, mitad y mitad. */}
+            <div
+              role="separator"
+              aria-orientation="horizontal"
+              aria-label={language === 'en' ? 'Drag to resize lists' : 'Arrastra para cambiar el tamaño de las listas'}
+              className="flex-none h-4 flex items-center justify-center bg-slate-200 border-y border-slate-800 cursor-row-resize select-none"
+              style={{ touchAction: 'none' }}
+              onPointerDown={onSplitPointerDown}
+              onPointerMove={onSplitPointerMove}
+              onPointerUp={onSplitPointerUp}
+              onPointerCancel={onSplitPointerUp}
+            >
+              <span className="h-1 w-10 rounded-full bg-slate-500" />
+            </div>
+
             {/* POIs Section - RESPONSIVE */}
-            <div>
+            <div className="flex flex-col min-h-0 flex-1">
               <div className="bg-slate-100 p-1 sm:p-2 border-b border-slate-800">
                  <h3 className="text-xs text-slate-500 uppercase font-semibold tracking-wider flex items-center gap-2">
                   <ChevronRight className="w-3 h-3 sm:w-4 sm:h-4"/>
@@ -2863,7 +2917,7 @@ export default function Navigation() {
                   {currentPosition ? (language === 'en' ? 'No more POIs ahead.' : 'No hay más POIs adelante.') : (language === 'en' ? 'Waiting for GPS...' : 'Esperando GPS...')}
                 </div>
               ) : (
-                <div className="divide-y divide-slate-200">
+                <div className="divide-y divide-slate-200 flex-1 min-h-0 overflow-y-auto overscroll-contain" style={{ WebkitOverflowScrolling: 'touch', touchAction: 'pan-y' }}>
                   <NavigationPages items={nearbyPois} renderItem={(poi) => {
                     const poiType = getPoiType(poi.poi_type_id);
                     const distanceData = formatDistanceToPoiData(poi.remainingDistanceKm);

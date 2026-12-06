@@ -12,9 +12,9 @@ function readStored(key) {
 // tamaño (esquina de abajo a la derecha). Doble toque en el asa: vuelve a su
 // sitio y tamaño originales. La posición y el tamaño se recuerdan.
 // El resto del panel deja pasar los toques al mapa.
-export default function DraggablePanel({ storageKey, className = "", children, language = "es" }) {
+export default function DraggablePanel({ storageKey, className = "", children, language = "es", defaultLayout = null, panelClassName = "z-[1003]" }) {
   const wrapperRef = useRef(null);
-  const [layout, setLayout] = useState(() => readStored(storageKey)); // { x, y, width, scale } | null
+  const [layout, setLayout] = useState(() => readStored(storageKey) || defaultLayout); // { x, y, width, scale } | null
   const gestureRef = useRef(null);
   const layoutRef = useRef(layout);
   useEffect(() => { layoutRef.current = layout; }, [layout]);
@@ -76,7 +76,7 @@ export default function DraggablePanel({ storageKey, className = "", children, l
     event.stopPropagation();
     if (type === "move") {
       const now = Date.now();
-      if (now - lastTapRef.current < 300) { lastTapRef.current = 0; save(null); return; }
+      if (now - lastTapRef.current < 300) { lastTapRef.current = 0; save(defaultLayout); return; }
       lastTapRef.current = now;
     }
     const start = currentLayout();
@@ -112,7 +112,7 @@ export default function DraggablePanel({ storageKey, className = "", children, l
     : undefined;
 
   return (
-    <div ref={wrapperRef} className={layout ? "z-[1003] pointer-events-none" : className} style={style}>
+    <div ref={wrapperRef} className={layout ? `${panelClassName} pointer-events-none` : className} style={style}>
       <div className="relative">
         {/* Asa para mover el panel */}
         <div

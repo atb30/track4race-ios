@@ -1,4 +1,4 @@
-import { base44 } from '@/api/base44Client';
+import { base44, handleSessionReplaced } from '@/api/base44Client';
 import { API_BASE_URL } from '@/lib/api-base';
 
 async function api(entity, action, payload) {
@@ -9,6 +9,7 @@ async function api(entity, action, payload) {
     body: JSON.stringify(payload),
   });
   const body = await response.json().catch(() => ({}));
+  handleSessionReplaced(response.status, body);
   if (!response.ok) throw Object.assign(new Error(body.error || 'Error de servidor'), { status: response.status });
   return body;
 }

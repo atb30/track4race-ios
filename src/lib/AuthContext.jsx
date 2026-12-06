@@ -10,7 +10,7 @@ export function AuthProvider({ children }) {
     try { setUser(await base44.auth.me()); } catch { setUser(null); } finally { setIsLoadingAuth(false); }
   };
   useEffect(() => { checkUserAuth(); }, []);
-  const logout = (redirect = true) => { setUser(null); base44.auth.logout(redirect); };
+  const logout = async (redirect = true) => { await base44.auth.logout(redirect); setUser(null); };
   return <AuthContext.Provider value={{ user, isAuthenticated: Boolean(user), isLoadingAuth, isLoadingPublicSettings: false, authError: user ? null : { type: 'auth_required' }, appPublicSettings: null, logout, navigateToLogin: base44.auth.redirectToLogin, checkUserAuth, checkAppState: checkUserAuth, authChecked: !isLoadingAuth }}>{children}</AuthContext.Provider>;
 }
 export const useAuth = () => {

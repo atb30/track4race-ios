@@ -10,6 +10,7 @@ import { TraccarLive } from './liveTraccar.mjs';
 import { ActiveRoutes, SseHub, buildLookups, filterForUser, historyRecord, mapRunner, telemetryNumber } from './liveRunners.mjs';
 import { RunnerHistory } from './runnerHistory.mjs';
 import { DEVICE_ID, SensorControl } from './sensorControl.mjs';
+import { SESSION_FIELDS, activeSession, checkSession, closeSession, openSession } from './sessions.mjs';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 // Carga un .env sencillo sin introducir otra dependencia en el servidor.
@@ -46,14 +47,32 @@ function verify(password, encoded) {
   if (!salt || !expected) return false;
   return crypto.timingSafeEqual(Buffer.from(expected, 'hex'), Buffer.from(hash(password, salt).split(':')[1], 'hex'));
 }
-function sign(user) {
-  const payload = Buffer.from(JSON.stringify({ id: user.id, email: user.email, role: user.role, exp: Date.now() + 1000 * 60 * 60 * 12 })).toString('base64url');
+function sign(user, sid) {
+  const payload = Buffer.from(JSON.stringify({ id: user.id, email: user.email, role: user.role, sid, exp: Date.now() + 1000 * 60 * 60 * 12 })).toString('base64url');
   return `${payload}.${crypto.createHmac('sha256', signingKey).update(payload).digest('base64url')}`;
 }
+const bearer = (req) => req.headers.authorization?.replace(/^Bearer\s+/i, '');
 function session(req) {
-  return sessionFromToken(req.headers.authorization?.replace(/^Bearer\s+/i, ''));
+  return resolveSession(bearer(req)).user;
 }
 function sessionFromToken(token) {
+  return resolveSession(token).user;
+}
+// Última actividad de cada sesión (en memoria; solo para el aviso al entrar).
+const sessionLastSeen = new Map();
+// Token válido y además sesión vigente del usuario (una sola por usuario).
+// → { user } o { reason: 'missing' | 'invalid' | 'replaced' }
+function resolveSession(token) {
+  if (!token) return { reason: 'missing' };
+  const payload = verifyToken(token);
+  if (!payload) return { reason: 'invalid' };
+  const account = readDbCached().db.User.find((u) => u.id === payload.id);
+  const state = checkSession(account, payload);
+  if (state !== 'ok') return { reason: state === 'unknown_user' ? 'invalid' : 'replaced' };
+  sessionLastSeen.set(payload.sid, Date.now());
+  return { user: payload };
+}
+function verifyToken(token) {
   if (!token || typeof token !== 'string') return null;
   const [payload, signature] = token.split('.');
   if (!payload || !signature) return null;
@@ -88,7 +107,7 @@ function readDbCached() {
   }
   return dbCache;
 }
-function publicUser(user) { const { password_hash, ...safe } = user; return safe; }
+function publicUser(user) { const { password_hash, ...safe } = user; for (const field of SESSION_FIELDS) delete safe[field]; return safe; }
 function sha256(value) { return crypto.createHash('sha256').update(value).digest('hex'); }
 function requestAddress(req) { return String(req.headers['x-forwarded-for'] || req.socket.remoteAddress || '').split(',')[0].trim(); }
 function canRequestPasswordReset(req, email) {
@@ -215,6 +234,15 @@ if (traccarLive.configured && process.env.NODE_ENV !== 'test') {
   runnerHistory.init().then(() => runnerHistory.start()).catch((error) => console.warn('Histórico:', error.message));
 }
 
+// Cierra los vivos (SSE) de un usuario cuya sesión ya no vale.
+function closeReplacedStreams(userId, keepSid) {
+  for (const client of [...sseHub.clients]) {
+    if (client.user?.id !== userId || (keepSid && client.user.sid === keepSid)) continue;
+    try { SseHub.write(client.res, 'session_replaced', { reason: keepSid ? 'replaced' : 'logout' }); client.res.end(); } catch { /* ya cerrado */ }
+    sseHub.remove(client);
+  }
+}
+
 // SSE: estado completo al conectar y luego solo cambios. EventSource no puede
 // enviar cabeceras, así que el token llega como parámetro access_token.
 function liveRunnersStream(req, res, url) {
@@ -272,7 +300,9 @@ async function entityApi(req, res, user, entity, action) {
     const index = collection.findIndex((x) => x.id === input.id); if (index < 0) return json(res, 404, { error: 'No encontrado' });
     if (entity === 'User') assertAdmin(user);
     if (action === 'delete') { collection.splice(index, 1); writeDb(db); return json(res, 200, { success: true }); }
-    const next = { ...collection[index], ...input.data, id: collection[index].id, updated_date: new Date().toISOString() };
+    const changes = { ...input.data };
+    if (entity === 'User') for (const field of SESSION_FIELDS) delete changes[field];
+    const next = { ...collection[index], ...changes, id: collection[index].id, updated_date: new Date().toISOString() };
     if (entity === 'User' && input.data.password) { next.password_hash = hash(input.data.password); delete next.password; }
     collection[index] = next; writeDb(db); return json(res, 200, entity === 'User' ? publicUser(next) : next);
   }
@@ -486,8 +516,28 @@ const server = http.createServer(async (req, res) => {
 
     if (req.method === 'GET' && url.pathname === '/health') return json(res, 200, { status: 'ok' });
     if (req.method === 'POST' && url.pathname === '/api/auth/login') {
-      const { email, password } = await body(req); const user = readDb().User.find((u) => u.email === String(email).toLowerCase());
-      return user && verify(password, user.password_hash) ? json(res, 200, { token: sign(user), user: publicUser(user) }) : json(res, 401, { error: 'Email o contraseña incorrectos' });
+      // Una sola sesión por usuario: si ya hay otra abierta se avisa (409) y
+      // solo se entra si el usuario elige desconectar la otra (force).
+      const { email, password, force, device } = await body(req);
+      const db = readDb(); const account = db.User.find((u) => u.email === String(email).toLowerCase());
+      if (!account || !verify(password, account.password_hash)) return json(res, 401, { error: 'Email o contraseña incorrectos' });
+      const current = activeSession(account, { lastSeen: sessionLastSeen });
+      if (current && !force) return json(res, 409, { error: 'Ya hay una sesión abierta con este usuario', code: 'session_active', session: current });
+      const previousSid = account.session_id;
+      const sid = openSession(account, { device });
+      writeDb(db);
+      if (previousSid) { sessionLastSeen.delete(previousSid); closeReplacedStreams(account.id, sid); }
+      return json(res, 200, { token: sign(account, sid), user: publicUser(account) });
+    }
+    if (req.method === 'POST' && url.pathname === '/api/auth/logout') {
+      const payload = verifyToken(bearer(req));
+      if (payload?.sid) {
+        const db = readDb(); const account = db.User.find((u) => u.id === payload.id);
+        if (account && account.session_id === payload.sid) { closeSession(account); writeDb(db); }
+        sessionLastSeen.delete(payload.sid);
+        closeReplacedStreams(payload.id, null);
+      }
+      return json(res, 200, { success: true });
     }
     if (req.method === 'POST' && url.pathname === '/api/auth/forgot-password') {
       const { email } = await body(req); const normalizedEmail = String(email || '').trim().toLowerCase();
@@ -510,6 +560,7 @@ const server = http.createServer(async (req, res) => {
       if (!account) return json(res, 400, { error: 'El enlace no es válido o ha caducado' });
       account.password_hash = hash(password);
       delete account.password_reset_token_hash; delete account.password_reset_expires_at;
+      closeSession(account); // la sesión abierta con la contraseña antigua se cierra
       account.updated_date = new Date().toISOString(); writeDb(db);
       return json(res, 200, { success: true });
     }
@@ -521,8 +572,13 @@ const server = http.createServer(async (req, res) => {
       if (!isKnownL4RDevice(deviceId)) return json(res, 404, { error: 'Dispositivo no autorizado' });
       return json(res, 200, { commands: sensorControl.report(deviceId, input) });
     }
-    const user = session(req);
-    if (url.pathname.startsWith('/api/') && !user) return json(res, 401, { error: 'Autenticación requerida' });
+    const auth = resolveSession(bearer(req));
+    const user = auth.user;
+    if (url.pathname.startsWith('/api/') && !user) {
+      return auth.reason === 'replaced'
+        ? json(res, 401, { error: 'Tu sesión se ha cerrado porque se ha entrado con este usuario en otro dispositivo', code: 'session_replaced' })
+        : json(res, 401, { error: 'Autenticación requerida', code: 'auth_required' });
+    }
     if (req.method === 'GET' && url.pathname === '/api/auth/me') { const account = readDb().User.find((u) => u.id === user.id); return account ? json(res, 200, publicUser(account)) : json(res, 401, { error: 'Sesión no válida' }); }
     const entity = url.pathname.match(/^\/api\/entities\/([^/]+)\/([^/]+)$/);
     if (req.method === 'POST' && entity) return entityApi(req, res, user, ...entity.slice(1));

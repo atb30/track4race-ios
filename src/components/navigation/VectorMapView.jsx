@@ -2,10 +2,13 @@ import React, { useEffect, useMemo, useRef, useState } from "react";
 import maplibregl from "maplibre-gl";
 import "maplibre-gl/dist/maplibre-gl.css";
 import { getStreetViewMetadata } from "@/functions/getStreetViewMetadata";
-import { bearingBetween, normalizeBearing, pointAtDistance, smoothHeading, targetHeading } from "./mapHeading.mjs";
+import { normalizeBearing, pointAtDistance, smoothHeading, targetHeading } from "./mapHeading.mjs";
 import { createRunnerMotion } from "./runnerMotion.mjs";
 import { PROTOCOL, buildLocalStyle, getStyleBundle, protocolHandler } from "@/lib/offlineTiles.mjs";
 import { useRainForecast } from "@/lib/useRainForecast";
+import { useWindAlongRoute } from "@/lib/useWindAlongRoute";
+import { WIND_KIND_COLORS, cardinal, relativeWind, routeBearingAt } from "@/lib/windAlongRoute.mjs";
+import WindSummary from "./WindSummary";
 import RainTimeline from "./RainTimeline";
 
 let offlineProtocolReady = false;
@@ -76,22 +79,19 @@ function arrowImage() {
 }
 
 
-const getWindColor = (speedKmh) => {
-  if (speedKmh >= 40) return "#ef4444";
-  if (speedKmh >= 25) return "#f59e0b";
-  if (speedKmh >= 10) return "#84cc16";
-  return "#3b82f6";
-};
 
-// Flecha de viento: el dibujo apunta al norte y el marcador se gira con el
-// MAPA (rotationAlignment "map"), así sigue indicando la dirección real del
-// viento aunque el mapa gire con el rumbo.
-function windMarker(speedKmh) {
-  const color = getWindColor(speedKmh);
+// Etiqueta de viento: flecha (hacia dónde sopla) + km/h. El marcador va
+// alineado con la pantalla para que el texto se lea siempre recto; la flecha
+// interior se gira con la dirección del viento menos el giro del mapa.
+function windMarker(speedKmh, kind) {
+  const color = WIND_KIND_COLORS[kind] || WIND_KIND_COLORS.calm;
   return markerElement(`
-    <div style="width:44px;height:44px;display:flex;align-items:center;justify-content:center;filter:drop-shadow(0 2px 4px rgba(0,0,0,.4))">
-      <svg width="36" height="36" viewBox="0 0 24 24" fill="${color}" stroke="black" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M12 23V1"/><path d="M5 8l7-7 7 7"/></svg>
-    </div>`);
+    <div style="display:flex;align-items:center;gap:3px;padding:2px 7px 2px 2px;border-radius:999px;background:rgba(15,23,42,.82);color:#fff;box-shadow:0 2px 6px rgba(0,0,0,.35);font:600 11px/1 system-ui,-apple-system,sans-serif;white-space:nowrap">
+      <span style="width:22px;height:22px;border-radius:50%;background:${color};display:flex;align-items:center;justify-content:center">
+        <svg class="t4r-wind-arrow" width="16" height="16" viewBox="0 0 24 24" style="transition:transform .3s"><path d="M12 2 L19 20 L12 15.5 L5 20 Z" fill="#fff"/></svg>
+      </span>
+      <span>${Math.round(speedKmh)}<span style="font-weight:500;opacity:.75"> km/h</span></span>
+    </div>`, "t4r-wind-marker");
 }
 
 // Desplaza un punto `meters` metros en la dirección `bearing`.
@@ -422,34 +422,77 @@ export default function VectorMapView({
     }
   }, [ready, showDistanceCircles, currentPosition?.lat, currentPosition?.lng]);
 
-  // --- Flechas de viento a lo largo de la ruta --------------------------------
+  // --- Viento a lo largo de la ruta -----------------------------------------
+  // Previsión en varios puntos del GPX a la hora a la que vas a pasar. La ruta
+  // se colorea según cómo te da el viento en el sentido de la marcha (rojo en
+  // contra, ámbar lateral, verde a favor) y las etiquetas dan la velocidad.
+  const wind = useWindAlongRoute(waypoints, showWindArrows, { position: currentPosition, speedKmh, fallbackWind: windData });
   useEffect(() => {
     const map = mapRef.current;
     if (!ready || !map) return;
+    const visible = showWindArrows && wind.pieces.length > 0;
+    const data = {
+      type: "FeatureCollection",
+      features: visible ? wind.pieces.filter((p) => p.coords.length > 1).map((p) => ({
+        type: "Feature", properties: { kind: p.kind }, geometry: { type: "LineString", coordinates: p.coords },
+      })) : [],
+    };
+    if (!map.getSource("t4r-wind")) {
+      map.addSource("t4r-wind", { type: "geojson", data });
+      map.addLayer({
+        id: "t4r-wind", type: "line", source: "t4r-wind",
+        layout: { "line-join": "round", "line-cap": "butt" },
+        paint: {
+          "line-width": ["interpolate", ["linear"], ["zoom"], 8, 7, 14, 13],
+          "line-opacity": 0.75,
+          "line-color": ["match", ["get", "kind"], "head", WIND_KIND_COLORS.head, "tail", WIND_KIND_COLORS.tail, "cross", WIND_KIND_COLORS.cross, WIND_KIND_COLORS.calm],
+        },
+      }, map.getLayer("t4r-route-casing") ? "t4r-route-casing" : undefined);
+    } else {
+      map.getSource("t4r-wind").setData(data);
+    }
+    if (map.getLayer("t4r-wind")) map.setLayoutProperty("t4r-wind", "visibility", visible ? "visible" : "none");
+  }, [ready, showWindArrows, wind.pieces]);
+
+  useEffect(() => {
+    const map = mapRef.current;
+    if (!ready || !map) return undefined;
     markersRef.current.wind.forEach((m) => m.remove());
     markersRef.current.wind = [];
-    const speed = Number(windData?.speedKmh), direction = Number(windData?.direction);
-    if (!showWindArrows || !Number.isFinite(speed) || !Number.isFinite(direction) || waypoints.length < 2) return;
-    const totalKm = Number(gpxTrack?.total_distance) || (waypoints[waypoints.length - 1]?.distance ?? 0);
-    const interval = Math.max(2, totalKm / 8);
-    // Las APIs dan de dónde viene el viento; la flecha señala hacia dónde sopla.
-    const flow = normalizeBearing(direction + 180);
+    if (!showWindArrows || !wind.samples.length) return undefined;
+    const step = Math.max(1, Math.ceil(wind.samples.length / 12));
+    const arrows = [];
     let side = 1;
-    for (let km = interval; km < totalKm; km += interval) {
-      const here = pointAtDistance(waypoints, km * 1000);
-      const ahead = pointAtDistance(waypoints, km * 1000 + 30);
-      if (!here || !ahead) continue;
-      const pos = offsetPoint(here.lat, here.lng, bearingBetween(here, ahead) + 90 * side, 60);
+    wind.samples.forEach((sample, index) => {
+      if (index % step !== 0) return;
+      const travel = routeBearingAt(waypoints, sample.km);
+      if (travel == null) return;
+      const rel = relativeWind(sample.dir, travel, sample.speed);
+      const pos = offsetPoint(sample.lat, sample.lng, travel + 90 * side, 90);
       side *= -1;
-      const popup = new maplibregl.Popup({ offset: 18, closeButton: false }).setHTML(
-        `<div style="text-align:center"><strong>Viento en Km ${km.toFixed(1)}</strong><br/><span style="color:${getWindColor(speed)}">${Math.round(speed)} km/h</span><br/>Dirección: ${Math.round(direction)}°</div>`
+      const flow = normalizeBearing(sample.dir + 180); // hacia dónde sopla
+      const element = windMarker(sample.speed, rel.kind);
+      const arrow = element.querySelector(".t4r-wind-arrow");
+      arrows.push({ arrow, flow });
+      const time = sample.time ? new Date(sample.time).toLocaleTimeString("es-ES", { hour: "2-digit", minute: "2-digit" }) : "";
+      const popup = new maplibregl.Popup({ offset: 16, closeButton: false }).setHTML(
+        `<div style="font:12px/1.35 system-ui,sans-serif;min-width:150px"><strong>Km ${sample.km.toFixed(1)}</strong>${time ? ` · ${time}` : ""}<br/>`
+        + `<span style="color:${WIND_KIND_COLORS[rel.kind]};font-weight:700">Te da ${rel.labelEs}</span><br/>`
+        + `${Math.round(sample.speed)} km/h${sample.gust ? ` · rachas ${Math.round(sample.gust)} km/h` : ""}<br/>`
+        + `<span style="color:#64748b">Viene del ${cardinal(sample.dir)} (${Math.round(sample.dir)}°)</span></div>`
       );
       markersRef.current.wind.push(
-        new maplibregl.Marker({ element: windMarker(speed), rotationAlignment: "map", rotation: flow })
-          .setLngLat([pos.lng, pos.lat]).setPopup(popup).addTo(map)
+        new maplibregl.Marker({ element, rotationAlignment: "viewport" }).setLngLat([pos.lng, pos.lat]).setPopup(popup).addTo(map)
       );
-    }
-  }, [ready, showWindArrows, windData?.speedKmh, windData?.direction, waypoints, gpxTrack?.total_distance]);
+    });
+    const orient = () => {
+      const bearing = map.getBearing();
+      for (const { arrow, flow } of arrows) if (arrow) arrow.style.transform = `rotate(${flow - bearing}deg)`;
+    };
+    orient();
+    map.on("rotate", orient);
+    return () => map.off("rotate", orient);
+  }, [ready, showWindArrows, wind.samples, waypoints]);
 
   // --- Previsión de lluvia animada (Open-Meteo) -------------------------------
   // Con "Lluvia" activado se pinta en azul, según la intensidad, la lluvia
@@ -660,15 +703,23 @@ export default function VectorMapView({
           No hay mapa guardado en este dispositivo y no hay conexión. Abre la ruta una vez con cobertura para descargarla.
         </div>
       )}
-      {showRainRadar && (
-        <RainTimeline
-          rain={rain}
-          step={Math.min(rainStep, Math.max(0, frameCount - 1))}
-          playing={rainPlaying}
-          onStep={(i) => { setRainPlaying(false); setRainStep(i); }}
-          onTogglePlay={() => setRainPlaying((p) => !p)}
-          className={profileVisible ? "t4r-rain-over-profile" : "bottom-8"}
-        />
+      {(showRainRadar || showWindArrows) && (
+        <div
+          className={`absolute left-1/2 z-[1001] flex -translate-x-1/2 flex-col gap-1.5 ${profileVisible ? "t4r-rain-over-profile" : "bottom-8"}`}
+          style={{ width: "min(380px, calc(100% - 120px))", minWidth: 250 }}
+          onPointerDown={(e) => e.stopPropagation()}
+        >
+          {showWindArrows && <WindSummary wind={wind} />}
+          {showRainRadar && (
+            <RainTimeline
+              rain={rain}
+              step={Math.min(rainStep, Math.max(0, frameCount - 1))}
+              playing={rainPlaying}
+              onStep={(i) => { setRainPlaying(false); setRainStep(i); }}
+              onTogglePlay={() => setRainPlaying((p) => !p)}
+            />
+          )}
+        </div>
       )}
       {onStreetViewOpen && (
         <img

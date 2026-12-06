@@ -37,11 +37,7 @@ export default function RainTimeline({ rain, step, playing, onStep, onTogglePlay
   const legend = `linear-gradient(90deg, ${RAIN_SCALE.map((s) => `rgba(${s.color.join(",")},${s.alpha})`).join(", ")})`;
 
   return (
-    <div
-      className={`absolute left-1/2 z-[1001] -translate-x-1/2 rounded-2xl bg-slate-900/85 px-3 py-2 text-white shadow-xl backdrop-blur ${className}`}
-      style={{ width: "min(380px, calc(100% - 120px))", minWidth: 250 }}
-      onPointerDown={(e) => e.stopPropagation()}
-    >
+    <div className={`rounded-2xl bg-slate-900/85 px-3 py-2 text-white shadow-xl backdrop-blur ${className}`}>
       {message ? (
         <div className="flex items-center gap-2 text-xs">
           {status === "loading" || status === "idle" ? <Loader2 className="h-4 w-4 animate-spin" /> : <CloudRain className="h-4 w-4" />}

@@ -1,17 +1,28 @@
 import React, { useEffect, useState } from "react";
-import { X } from "lucide-react";
+import { Battery, Gauge, Heart, RotateCw, X, Zap } from "lucide-react";
 import DraggablePanel from "./DraggablePanel";
 
-const fmt = (value, digits = 0) => (value === null || value === undefined || !Number.isFinite(Number(value)) ? "—" : Number(value).toFixed(digits));
+const num = (value, digits = 0) => (value === null || value === undefined || !Number.isFinite(Number(value)) ? null : Number(value).toFixed(digits));
 
 function ageSeconds(runner, now) {
   const fix = Number(runner?.fix_time_ms) || Date.parse(runner?.last_update || "");
   return Number.isFinite(fix) && fix > 0 ? Math.max(0, Math.round((now - fix) / 1000)) : null;
 }
 
-// Ficha flotante de un corredor sobre el mapa: datos en vivo del dispositivo
-// (velocidad, potencia, pulso, cadencia, distancia…). Se mueve con el asa,
-// cambia de tamaño con la esquina y se cierra con la X (vuelve a la lista).
+function Metric({ icon: Icon, value, unit, color }) {
+  return (
+    <div className="flex min-w-0 flex-1 flex-col items-center justify-center px-1">
+      <Icon className="h-3.5 w-3.5" style={{ color }} aria-hidden="true" />
+      <p className="mt-0.5 text-xl font-bold leading-none text-white tabular-nums">{value ?? "—"}</p>
+      <p className="mt-0.5 text-[9px] font-medium uppercase tracking-wider text-slate-400">{unit}</p>
+    </div>
+  );
+}
+
+// Ficha flotante y compacta de un corredor sobre el mapa, en vivo: potencia,
+// pulso, cadencia y velocidad en grande; progreso en la ruta debajo.
+// Se mueve arrastrando cualquier parte, cambia de tamaño con la esquina y se
+// cierra con la X (vuelve a la lista).
 export default function RunnerFloatingCard({ runner, index = 0, onClose, language = "es" }) {
   const en = language === "en";
   const [now, setNow] = useState(() => Date.now());
@@ -20,46 +31,59 @@ export default function RunnerFloatingCard({ runner, index = 0, onClose, languag
     return () => window.clearInterval(timer);
   }, []);
   if (!runner) return null;
+
+  const color = runner.color || "#3b82f6";
   const age = ageSeconds(runner, now);
-  const ageText = age === null ? (en ? "No signal" : "Sin señal") : age < 60 ? `${age} s` : `${Math.round(age / 60)} min`;
-  const ageClass = age === null ? "text-slate-400" : age < 20 ? "text-green-600" : age < 60 ? "text-amber-600" : "text-slate-500";
-  const metrics = [
-    { label: en ? "Speed" : "Velocidad", value: fmt(runner.speed, 1), unit: "km/h" },
-    { label: en ? "Power" : "Potencia", value: fmt(runner.power_watts), unit: "W" },
-    { label: en ? "Heart rate" : "Pulso", value: fmt(runner.heart_rate_bpm), unit: "bpm" },
-    { label: en ? "Cadence" : "Cadencia", value: fmt(runner.cadence_rpm), unit: "rpm" },
-    { label: en ? "Covered" : "Recorrido", value: runner.distanceOnTrack != null ? fmt(runner.distanceOnTrack / 1000, 1) : "—", unit: "km" },
-    { label: en ? "To finish" : "Falta", value: runner.distanceToFinish != null ? fmt(runner.distanceToFinish / 1000, 1) : "—", unit: "km" },
-    { label: en ? "Altitude" : "Altitud", value: fmt(runner.elevationOnTrack ?? runner.elevation), unit: "m" },
-    { label: en ? "Battery" : "Batería", value: fmt(runner.battery_level), unit: "%" },
-  ];
+  const live = age !== null && age < 20;
+  const ageText = age === null ? (en ? "no signal" : "sin señal") : live ? (en ? "live" : "en directo") : age < 60 ? `${age} s` : `${Math.round(age / 60)} min`;
+  const covered = Number(runner.distanceOnTrack);
+  const remaining = Number(runner.distanceToFinish);
+  const total = Number.isFinite(covered) && Number.isFinite(remaining) ? covered + remaining : null;
+  const progress = total ? Math.min(100, Math.max(0, (covered / total) * 100)) : null;
+  const battery = num(runner.battery_level);
+
   return (
     <DraggablePanel
-      storageKey={`track4race:runner-card:${runner.id}`}
+      storageKey={`track4race:runner-card-v2:${runner.id}`}
       language={language}
       panelClassName="z-[1004]"
-      defaultLayout={{ x: 12 + index * 26, y: 110 + index * 26, width: 240, scale: 1 }}
+      defaultLayout={{ x: 12 + index * 22, y: 110 + index * 122, width: 300, scale: 1 }}
     >
-      <div className="pointer-events-auto rounded-2xl border border-slate-200 bg-white/95 shadow-2xl backdrop-blur-sm overflow-hidden">
-        <div className="flex items-center gap-2 px-3 pt-4 pb-2" style={{ borderTop: `4px solid ${runner.color || "#3b82f6"}` }}>
-          <span className="h-3 w-3 flex-shrink-0 rounded-full" style={{ backgroundColor: runner.color || "#3b82f6" }} />
-          <div className="min-w-0 flex-1">
-            <p className="truncate text-sm font-bold text-slate-800">{runner.user_name || runner.device_name}</p>
-            <p className="truncate text-[11px] text-slate-500">{runner.team_name}{runner.device_name && runner.user_name ? ` · ${runner.device_name}` : ""}</p>
-          </div>
-          <button type="button" onClick={onClose} aria-label={en ? "Close" : "Cerrar"} className="rounded-full p-1 text-slate-500 hover:bg-slate-100">
+      <div className="relative overflow-hidden rounded-2xl bg-slate-900/90 text-white shadow-2xl ring-1 ring-white/10 backdrop-blur-md">
+        <span className="absolute inset-y-0 left-0 w-1.5" style={{ backgroundColor: color }} aria-hidden="true" />
+        {/* Cabecera: nombre, equipo, estado y batería */}
+        <div className="flex items-center gap-2 pl-4 pr-1.5 pt-1.5">
+          <span className={`h-2 w-2 flex-shrink-0 rounded-full ${live ? "bg-emerald-400 animate-pulse" : age === null ? "bg-slate-500" : "bg-amber-400"}`} aria-hidden="true" />
+          <p className="min-w-0 flex-1 truncate text-sm font-semibold leading-tight">
+            {runner.user_name || runner.device_name}
+            <span className="ml-1.5 text-[11px] font-normal text-slate-400">{runner.team_name}</span>
+          </p>
+          <span className={`text-[10px] ${live ? "text-emerald-300" : "text-slate-400"}`}>{ageText}</span>
+          {battery !== null && (
+            <span className="flex items-center gap-0.5 text-[10px] text-slate-300"><Battery className="h-3 w-3" aria-hidden="true" />{battery}%</span>
+          )}
+          <button type="button" data-no-drag onClick={onClose} aria-label={en ? "Close" : "Cerrar"} className="rounded-full p-1 text-slate-400 hover:bg-white/10 hover:text-white">
             <X className="h-4 w-4" />
           </button>
         </div>
-        <div className="grid grid-cols-2 gap-px bg-slate-100">
-          {metrics.map((m) => (
-            <div key={m.label} className="bg-white px-3 py-1.5">
-              <p className="text-[10px] uppercase tracking-wide text-slate-500">{m.label}</p>
-              <p className="text-lg font-bold leading-tight text-slate-800">{m.value}<span className="ml-1 text-xs font-medium text-slate-500">{m.value === "—" ? "" : m.unit}</span></p>
-            </div>
-          ))}
+        {/* Datos principales */}
+        <div className="flex items-stretch divide-x divide-white/10 py-1.5 pl-2.5">
+          <Metric icon={Zap} value={num(runner.power_watts)} unit="W" color="#facc15" />
+          <Metric icon={Heart} value={num(runner.heart_rate_bpm)} unit="bpm" color="#f87171" />
+          <Metric icon={RotateCw} value={num(runner.cadence_rpm)} unit="rpm" color="#60a5fa" />
+          <Metric icon={Gauge} value={num(runner.speed, 1)} unit="km/h" color="#34d399" />
         </div>
-        <p className={`px-3 py-1.5 text-[11px] ${ageClass}`}>{en ? "Last data" : "Último dato"}: {ageText}{runner.is_online === false ? (en ? " · offline" : " · desconectado") : ""}</p>
+        {/* Progreso en la ruta */}
+        <div className="pb-2 pl-4 pr-7">
+          <div className="h-1 overflow-hidden rounded-full bg-white/10">
+            <div className="h-full rounded-full" style={{ width: `${progress ?? 0}%`, backgroundColor: color }} />
+          </div>
+          <div className="mt-1 flex justify-between text-[10px] text-slate-400 tabular-nums">
+            <span>{Number.isFinite(covered) ? `${(covered / 1000).toFixed(1)} km` : "—"}</span>
+            <span>{num(runner.elevationOnTrack ?? runner.elevation) !== null ? `${num(runner.elevationOnTrack ?? runner.elevation)} m` : ""}</span>
+            <span>{Number.isFinite(remaining) ? `${en ? "to go" : "faltan"} ${(remaining / 1000).toFixed(1)} km` : ""}</span>
+          </div>
+        </div>
       </div>
     </DraggablePanel>
   );

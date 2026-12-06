@@ -4,7 +4,7 @@ import { createPageUrl } from "@/utils";
 import { Poi, PoiType, GpxTrack, User } from "@/entities/all"; import { base44 } from "@/api/base44Client";
 import { Button } from "@/components/ui/button";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import { MapPin, Plus, Tag, Trash2, Edit, Route as RouteIcon, ChevronRight } from "lucide-react";
+import { MapPin, Plus, Tag, Trash2, Edit, Route as RouteIcon, ChevronRight, Search } from "lucide-react";
 import { AnimatePresence } from "framer-motion";
 import { useLanguage } from "../lib/LanguageContext";
 
@@ -21,6 +21,8 @@ export default function Management() {
   const [pois, setPois] = useState([]);
   const [poiTypes, setPoiTypes] = useState([]);
   const [routes, setRoutes] = useState([]);
+  const [routeQuery, setRouteQuery] = useState("");
+  const [routePoiFilter, setRoutePoiFilter] = useState("all");
   const [isLoading, setIsLoading] = useState(true);
   const [userRole, setUserRole] = useState(null);
 
@@ -134,41 +136,80 @@ export default function Management() {
         </TabsList>
 
         <TabsContent value="pois">
-          <div className="bg-white rounded-2xl border border-[#E3E7ED] overflow-hidden">
-            <div className="p-4 border-b border-[#EEF1F5]">
-              <h2 className="text-base sm:text-lg font-semibold text-slate-700">
-                {en ? 'Select a route to manage its POIs' : 'Selecciona una ruta para gestionar sus POIs'}
-              </h2>
-            </div>
-            
-            <div className="divide-y divide-[#EEF1F5]">
-              {routes.length === 0 ? (
-                <div className="text-center py-12 text-slate-500">
-                  No se encontraron rutas. Sube una ruta primero.
+          {(() => {
+            const countFor = (routeId) => pois.filter((p) => p.gpx_track_id === routeId).length;
+            const q = routeQuery.trim().toLowerCase();
+            const list = routes
+              .map((route) => ({ route, count: countFor(route.id) }))
+              .filter(({ route, count }) => (routePoiFilter === 'with' ? count > 0 : routePoiFilter === 'without' ? count === 0 : true))
+              .filter(({ route }) => !q || `${route.name || ''} ${route.description || ''}`.toLowerCase().includes(q))
+              .sort((x, y) => (y.route.is_active === true) - (x.route.is_active === true) || String(x.route.name || '').localeCompare(String(y.route.name || ''), 'es'));
+            const withCount = routes.filter((r) => countFor(r.id) > 0).length;
+            return (
+              <div className="bg-white rounded-2xl border border-[#E3E7ED] overflow-hidden">
+                {/* Buscador y filtros */}
+                <div className="flex flex-col gap-3 border-b border-[#EEF1F5] p-4 sm:flex-row sm:items-center">
+                  <label className="flex h-11 flex-1 items-center gap-2 rounded-xl border border-[#E3E7ED] bg-white px-3">
+                    <Search className="h-4 w-4 shrink-0 text-[#5B6474]" />
+                    <input
+                      type="search"
+                      value={routeQuery}
+                      onChange={(e) => setRouteQuery(e.target.value)}
+                      placeholder={en ? 'Search route by name…' : 'Buscar ruta por nombre…'}
+                      aria-label={en ? 'Search route' : 'Buscar ruta'}
+                      className="min-w-0 flex-1 bg-transparent text-base outline-none"
+                      style={{ height: '100%', border: 0, padding: 0 }}
+                    />
+                  </label>
+                  <div className="inline-flex shrink-0 gap-1 rounded-xl bg-[#E9ECF1] p-[3px]" role="group" aria-label={en ? 'Filter' : 'Filtrar'}>
+                    {[['all', `${en ? 'All' : 'Todas'} · ${routes.length}`], ['with', `${en ? 'With POIs' : 'Con POIs'} · ${withCount}`], ['without', `${en ? 'No POIs' : 'Sin POIs'} · ${routes.length - withCount}`]].map(([value, label]) => (
+                      <button key={value} type="button" onClick={() => setRoutePoiFilter(value)} aria-pressed={routePoiFilter === value}
+                        className={`whitespace-nowrap rounded-[9px] px-3 py-1.5 text-sm font-semibold transition-colors ${routePoiFilter === value ? 'bg-white text-[#111827] shadow-sm' : 'text-[#5B6474] hover:text-[#111827]'}`}>
+                        {label}
+                      </button>
+                    ))}
+                  </div>
                 </div>
-              ) : (
-                routes.map((route) => {
-                  const poiCount = pois.filter(p => p.gpx_track_id === route.id).length;
-                  return (
-                    <Link
-                      to={createPageUrl(`RoutePoiManagement?routeId=${route.id}`)}
-                      key={route.id}
-                      className="flex items-center justify-between p-4 hover:bg-slate-50 transition-colors cursor-pointer group"
-                    >
-                      <div className="flex items-center gap-4">
-                        <span className="flex h-10 w-10 items-center justify-center rounded-xl bg-[#E3ECF8]"><RouteIcon className="w-5 h-5 text-[#0F3D7A]" /></span>
-                        <div>
-                          <h3 className="font-medium text-slate-800 group-hover:text-[#0F3D7A]">{route.name}</h3>
-                          <p className="text-sm text-slate-500 tabular-nums">{poiCount} POI{poiCount !== 1 ? 's' : ''}</p>
+                <p className="px-4 pt-3 text-xs text-[#5B6474]">{en ? 'Tap a route to add, edit or delete its POIs.' : 'Toca una ruta para añadir, editar o borrar sus POIs.'}</p>
+
+                <div className="divide-y divide-[#EEF1F5]">
+                  {routes.length === 0 ? (
+                    <div className="text-center py-12 text-slate-500">
+                      {en ? 'No routes found. Upload a route first.' : 'No se encontraron rutas. Sube una ruta primero.'}
+                    </div>
+                  ) : list.length === 0 ? (
+                    <div className="text-center py-12 text-slate-500">{en ? 'No route matches the search.' : 'Ninguna ruta coincide con la búsqueda.'}</div>
+                  ) : (
+                    list.map(({ route, count }) => (
+                      <Link
+                        to={createPageUrl(`RoutePoiManagement?routeId=${route.id}`)}
+                        key={route.id}
+                        className="flex items-center gap-4 px-4 py-3 hover:bg-[#F7F8FA] transition-colors group"
+                      >
+                        <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-[#E3ECF8]"><RouteIcon className="w-5 h-5 text-[#0F3D7A]" /></span>
+                        <div className="min-w-0 flex-1">
+                          <h3 className="flex flex-wrap items-center gap-2 font-semibold text-slate-800 group-hover:text-[#0F3D7A]">
+                            <span className="break-words">{route.name}</span>
+                            {route.is_active && <span className="rounded-full bg-[#0F3D7A] px-2 py-0.5 text-[10px] font-semibold text-white">{en ? 'ACTIVE' : 'ACTIVA'}</span>}
+                          </h3>
+                          {Number.isFinite(Number(route.total_distance)) && (
+                            <p className="text-sm text-slate-500 tabular-nums">{Number(route.total_distance).toFixed(1)} km{Number.isFinite(Number(route.total_elevation_gain)) ? ` · +${Math.round(Number(route.total_elevation_gain))} m` : ''}</p>
+                          )}
                         </div>
-                      </div>
-                      <ChevronRight className="w-5 h-5 text-slate-400 group-hover:text-[#0F3D7A]" />
-                    </Link>
-                  )
-                })
-              )}
-            </div>
-          </div>
+                        <span className={`shrink-0 rounded-full px-2.5 py-1 text-xs font-semibold tabular-nums ${count > 0 ? 'bg-[#E3ECF8] text-[#0F3D7A]' : 'bg-[#F3F5F8] text-[#5B6474]'}`}>
+                          {count} POI{count !== 1 ? 's' : ''}
+                        </span>
+                        <span className="hidden shrink-0 items-center gap-1 text-sm font-semibold text-[#0F3D7A] sm:flex">
+                          {count > 0 ? (en ? 'Manage' : 'Gestionar') : (en ? 'Add POIs' : 'Añadir POIs')}
+                          <ChevronRight className="w-4 h-4" />
+                        </span>
+                      </Link>
+                    ))
+                  )}
+                </div>
+              </div>
+            );
+          })()}
         </TabsContent>
 
         <TabsContent value="types">

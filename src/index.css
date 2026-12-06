@@ -382,3 +382,8 @@ body { font-family: Inter, -apple-system, BlinkMacSystemFont, "SF Pro Text", "Se
 .app-shell main button[class*="bg-[#0F3D7A]"] { border-radius: 12px; font-weight: 600; }
 /* Ventanas de formulario (corredor, equipo, POI…) */
 .t4r-modal-card { border-radius: 20px !important; border-color: #E3E7ED !important; box-shadow: 0 24px 60px rgb(17 24 39 / 25%) !important; }
+
+/* Menús desplegables (Admin, tipo de mapa…) */
+[data-radix-popper-content-wrapper] [role="menu"] { border-radius: 14px; border-color: #E3E7ED; box-shadow: 0 12px 32px rgb(17 24 39 / 14%); padding: 6px; }
+[data-radix-popper-content-wrapper] [role="menuitem"] { border-radius: 9px; }
+[data-radix-popper-content-wrapper] [role="menuitem"] svg { color: #0F3D7A; }

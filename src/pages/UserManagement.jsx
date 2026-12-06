@@ -318,7 +318,7 @@ export default function UserManagement() {
       </Alert>
 
       {/* Dos columnas: usuarios a la izquierda, permisos a la derecha */}
-      <div className="grid gap-5 lg:grid-cols-[minmax(0,400px)_minmax(0,1fr)] lg:items-start">
+      <div className="grid gap-5 md:grid-cols-[minmax(0,340px)_minmax(0,1fr)] lg:grid-cols-[minmax(0,400px)_minmax(0,1fr)] md:items-start">
         <div className="space-y-5">
         <Card>
           <CardHeader>
@@ -404,7 +404,7 @@ export default function UserManagement() {
         </Card>
 
         </div>
-        <Card className="lg:sticky lg:top-4">
+        <Card className="md:sticky md:top-4">
           <CardHeader>
             <CardTitle className="flex items-center gap-2">
               <Lock className="w-5 h-5 text-[#0F3D7A]" />

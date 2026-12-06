@@ -25,7 +25,7 @@ export default function MapControlsBar({
   // Navegación activa en azul marino.
   const chip = (active, strong = false) =>
     `t4r-chip h-9 px-3 rounded-xl border-0 shadow-none flex items-center gap-1.5 text-xs font-semibold ${
-      active ? (strong ? 'bg-[#0F3D7A] text-white hover:bg-[#0B2F5E] hover:text-white' : 'bg-[#E3ECF8] text-[#0F3D7A] hover:bg-[#D5E2F4]') : 'bg-transparent text-slate-600 hover:bg-slate-100 hover:text-slate-900'
+      active ? (strong ? 'bg-[#0F3D7A] text-white hover:bg-[#0B2F5E] hover:text-white' : 'bg-[#E3ECF8]/90 text-[#0F3D7A] hover:bg-[#D5E2F4]') : 'bg-transparent text-slate-700 hover:bg-white/80 hover:text-slate-900'
     }`;
   const mobileChip = (active, strong = false) =>
     `h-8 px-3 rounded-full shadow-md border text-xs font-semibold ${
@@ -110,7 +110,7 @@ export default function MapControlsBar({
       </div>
 
       {/* iPad / escritorio: todas las capas en una barra */}
-      <div className="controls-items hidden lg:flex items-center gap-1 rounded-2xl border border-slate-200 bg-white/95 p-1 shadow-lg backdrop-blur-sm">
+      <div className="controls-items hidden lg:flex items-center gap-1 rounded-2xl border border-white/60 bg-white/60 p-1 shadow-md backdrop-blur-md">
         {/* Capas: se deslizan si algún día no caben; Navegación queda siempre a la vista. */}
         <div className="t4r-chips flex min-w-0 flex-1 items-center gap-1">
         <DropdownMenu>

@@ -3,7 +3,7 @@ import { GpxTrack, User } from "@/entities/all"; import { base44 } from "@/api/b
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
-import { Route, Play, Trash2, Mountain, MapPin, Clock, TrendingUp, ArrowLeft, Users, Plus, Lock, Upload, Loader2, UserCircle } from "lucide-react";
+import { Search, Route, Play, Trash2, Mountain, MapPin, Clock, TrendingUp, ArrowLeft, Users, Plus, Lock, Upload, Loader2, UserCircle } from "lucide-react";
 import { motion, AnimatePresence } from "framer-motion";
 import { format } from "date-fns";
 import { Link } from "react-router-dom";
@@ -46,6 +46,8 @@ export default function Routes() {
   const { t, language } = useLanguage();
   const en = language === 'en';
   const [routes, setRoutes] = useState([]);
+  const [routeQuery, setRouteQuery] = useState("");
+  const [routeFilter, setRouteFilter] = useState("all");
   const [allUsers, setAllUsers] = useState([]);
   const [isLoading, setIsLoading] = useState(true);
   const [userRole, setUserRole] = useState(null);
@@ -406,50 +408,78 @@ export default function Routes() {
     setIsAccessModalOpen(true);
   };
 
+  const normalizedQuery = routeQuery.trim().toLowerCase();
+  const visibleRoutes = routes.filter((route) => {
+    if (routeFilter === 'active' && !route.is_active) return false;
+    if (routeFilter === 'mine' && route.created_by !== currentUser?.email) return false;
+    return !normalizedQuery || `${route.name || ''} ${route.description || ''}`.toLowerCase().includes(normalizedQuery);
+  });
+
   if (isLoading || !currentUser) {
     return <LoadingScreen message={en ? 'Loading route library...' : 'Cargando biblioteca de rutas...'} />;
   }
 
   return (
-    <div className="routes-page min-h-screen max-w-7xl mx-auto px-4 sm:px-6 py-6 sm:py-8">
-      <div className="mb-6 sm:mb-8 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-        <div>
-          <h1 className="text-2xl sm:text-3xl font-bold text-slate-800 flex items-center gap-3 mb-2">
-            <Route className="w-6 sm:w-8 h-6 sm:h-8 text-[#0F3D7A]" />
-            {t.routes}
-          </h1>
-          <p className="text-slate-500 text-sm sm:text-base">
-            {userRole === 'admin' 
-              ? (en ? "Manage your GPX routes and activate the one you want to use for navigation" : "Gestiona tus rutas GPX y activa la que quieres usar para navegación")
+    <div className="routes-page min-h-screen max-w-7xl mx-auto px-4 sm:px-6 py-5 sm:py-6">
+      {/* Cabecera (tema Track4Race): título, buscador y subir ruta */}
+      <div className="mb-4 flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
+        <div className="min-w-0">
+          <h1 className="font-bold">{en ? 'Route library' : 'Biblioteca de rutas'}</h1>
+          <p className="mt-1 text-sm text-[#5B6474]">
+            {userRole === 'admin'
+              ? (en ? 'Activate the route you want to use for navigation' : 'Activa la ruta que quieres usar para navegar')
               : canUploadRoutes
-                ? (en ? "Your routes and routes shared with you - You can upload new routes" : "Tus rutas y rutas compartidas contigo - Puedes subir nuevas rutas")
-                : (en ? "Routes available for navigation" : "Rutas disponibles para navegación")
-            }
-          </p>
-          {/* Contador de rutas */}
-          <p className="text-xs text-slate-400 mt-1">
-            {routes.length} {t.available}
+                ? (en ? 'Your routes and routes shared with you' : 'Tus rutas y las compartidas contigo')
+                : (en ? 'Routes available for navigation' : 'Rutas disponibles para navegación')}
+            {' · '}{routes.length} {en ? (routes.length === 1 ? 'route' : 'routes') : (routes.length === 1 ? 'ruta' : 'rutas')}
           </p>
         </div>
-        
-        <div className="flex gap-4">
-          {/* MODIFIED: Show upload button for admin OR users with upload permission */}
+        <div className="flex flex-wrap items-center gap-2">
+          <label className="flex h-10 w-full items-center gap-2 rounded-xl border border-[#E3E7ED] bg-white px-3 sm:w-64">
+            <Search className="h-4 w-4 shrink-0 text-[#5B6474]" />
+            <input
+              type="search"
+              value={routeQuery}
+              onChange={(e) => setRouteQuery(e.target.value)}
+              placeholder={en ? 'Search route…' : 'Buscar ruta…'}
+              aria-label={en ? 'Search route' : 'Buscar ruta'}
+              className="h-full min-w-0 flex-1 border-0 bg-transparent text-sm outline-none"
+              style={{ height: '100%', border: 0, padding: 0 }}
+            />
+          </label>
           {canUploadRoutes && (
             <Link to={createPageUrl("UploadGpxPage")}>
-              <Button className="bg-[#0F3D7A] hover:bg-[#0B2F5E] w-full sm:w-auto">
+              <Button className="h-10 bg-[#0F3D7A] hover:bg-[#0B2F5E]">
                 <Plus className="w-4 h-4 mr-2" />
-                {t.upload}
+                {en ? 'Upload GPX route' : 'Subir ruta GPX'}
               </Button>
             </Link>
           )}
-          <Link to={createPageUrl("Navigation")}>
-            <Button variant="outline" className="border-slate-300 hover:bg-slate-100 text-slate-700 hover:text-slate-800 w-full sm:w-auto">
-              <ArrowLeft className="w-4 h-4 mr-2" />
-              {t.backNavigation}
-            </Button>
-          </Link>
+          {userRole !== 'admin' && (
+            <Link to={createPageUrl("Navigation")}>
+              <Button variant="outline" className="h-10 border-[#E3E7ED] text-slate-700">
+                <ArrowLeft className="w-4 h-4 mr-2" />
+                {t.backNavigation}
+              </Button>
+            </Link>
+          )}
         </div>
       </div>
+      {routes.length > 0 && (
+        <div className="mb-4 inline-flex gap-1 rounded-xl bg-[#E9ECF1] p-[3px]" role="group" aria-label={en ? 'Filter routes' : 'Filtrar rutas'}>
+          {[['all', en ? 'All' : 'Todas'], ['active', en ? 'Active' : 'Activa'], ['mine', en ? 'My routes' : 'Mis rutas']].map(([value, label]) => (
+            <button
+              key={value}
+              type="button"
+              onClick={() => setRouteFilter(value)}
+              aria-pressed={routeFilter === value}
+              className={`rounded-[9px] px-3.5 py-1.5 text-sm font-semibold transition-colors ${routeFilter === value ? 'bg-white text-[#111827] shadow-sm' : 'text-[#5B6474] hover:text-[#111827]'}`}
+            >
+              {label}
+            </button>
+          ))}
+        </div>
+      )}
 
       {routes.length === 0 ? (
         <Card className="bg-white border-slate-200 text-center py-8 sm:py-12">
@@ -487,9 +517,14 @@ export default function Routes() {
           </CardContent>
         </Card>
       ) : (
-        <div className="grid sm:grid-cols-2 lg:grid-cols-2 xl:grid-cols-3 gap-4 sm:gap-6">
+        <div className="grid sm:grid-cols-2 lg:grid-cols-3 gap-3.5">
+          {visibleRoutes.length === 0 && (
+            <p className="col-span-full rounded-2xl border border-[#E3E7ED] bg-white p-6 text-center text-sm text-[#5B6474]">
+              {en ? 'No routes match this search.' : 'Ninguna ruta coincide con la búsqueda.'}
+            </p>
+          )}
           <AnimatePresence>
-            {routes.map((route) => {
+            {visibleRoutes.map((route) => {
               // Determinar si el usuario tiene acceso a esta ruta
               const hasAccess = userRole === 'admin' || 
                               route.created_by === currentUser?.email || 

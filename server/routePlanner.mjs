@@ -45,12 +45,15 @@ const BIKE_TYPES = { road: 'Road', hybrid: 'Hybrid', gravel: 'Cross', mtb: 'Moun
 // Modo del planificador + opciones → costing de Valhalla.
 export function costingFor(mode, options = {}) {
   const ignoreOneways = Boolean(options.ignoreOneways);
-  const traffic = ignoreOneways ? { ignore_oneways: true, ignore_restrictions: true } : {};
+  // "Ruta más directa": coste por distancia (shortest). Entre dos toques
+  // cercanos va por la calle que se ha tocado, sin buscar calles paralelas
+  // "más agradables" para la bici, que es lo que hace el perfil normal.
+  const traffic = { ...(ignoreOneways ? { ignore_oneways: true, ignore_restrictions: true } : {}), ...(options.direct ? { shortest: true } : {}) };
   if (mode === 'road') {
     return { costing: 'auto', costing_options: { auto: { use_highways: options.avoidMainRoads ? 0 : 1, exclude_unpaved: Boolean(options.avoidUnpaved), use_ferry: 0, ...traffic } } };
   }
   if (mode === 'foot') {
-    return { costing: 'pedestrian', costing_options: { pedestrian: { walkway_factor: options.preferOffRoad ? 0.6 : 1, use_ferry: 0 } } };
+    return { costing: 'pedestrian', costing_options: { pedestrian: { walkway_factor: options.preferOffRoad ? 0.6 : 1, use_ferry: 0, ...(options.direct ? { shortest: true } : {}) } } };
   }
   const bikeType = BIKE_TYPES[options.bikeType] ? options.bikeType : 'road';
   const offRoad = Boolean(options.preferOffRoad);
@@ -71,7 +74,12 @@ export function costingFor(mode, options = {}) {
 
 function cleanPoints(raw) {
   return (Array.isArray(raw) ? raw : [])
-    .map((p) => ({ lat: Number(p?.lat), lon: Number(p?.lon ?? p?.lng) }))
+    .map((p) => {
+      const point = { lat: Number(p?.lat), lon: Number(p?.lon ?? p?.lng) };
+      const heading = Number(p?.heading);
+      if (p?.heading !== undefined && p?.heading !== null && Number.isFinite(heading)) point.heading = ((Math.round(heading) % 360) + 360) % 360;
+      return point;
+    })
     .filter((p) => Number.isFinite(p.lat) && Number.isFinite(p.lon) && Math.abs(p.lat) <= 90 && Math.abs(p.lon) <= 180);
 }
 
@@ -168,9 +176,15 @@ const round6 = (v) => Math.round(v * 1e6) / 1e6;
 
 function lengthOf(coords) { const d = cumulative(coords); return d[d.length - 1] || 0; }
 
-async function valhallaRoute({ fetchImpl, valhallaUrl, points, mode, options }) {
+// Las paradas intermedias son 'through' (se pasa por ellas sin dar la vuelta).
+// `heading` (rumbo de la ruta existente en ese punto) hace que el tramo nuevo
+// salga y llegue en el mismo sentido que la ruta, sin vueltas por calles anexas.
+async function valhallaRoute({ fetchImpl, valhallaUrl, points, mode, options, useHeadings = true }) {
   const request = {
-    locations: points.map((p, i) => ({ lat: p.lat, lon: p.lon, type: i === 0 || i === points.length - 1 ? 'break' : 'through' })),
+    locations: points.map((p, i) => ({
+      lat: p.lat, lon: p.lon, type: i === 0 || i === points.length - 1 ? 'break' : 'through',
+      ...(useHeadings && Number.isFinite(p.heading) ? { heading: p.heading, heading_tolerance: 60 } : {}),
+    })),
     ...costingFor(mode, options),
     directions_type: 'none',
     units: 'kilometers',
@@ -192,6 +206,33 @@ async function valhallaRoute({ fetchImpl, valhallaUrl, points, mode, options }) 
   }
   if (coords.length < 2) return { status: 422, body: { error: 'no_route', message: 'Ruta vacía' } };
   return { coords };
+}
+
+function crowDistance(points) {
+  let total = 0;
+  for (let i = 1; i < points.length; i++) total += metersBetween(points[i - 1], points[i]);
+  return total;
+}
+
+// 1) Con rumbos; si no hay ruta posible con ellos, sin rumbos.
+// 2) Si el tramo da un rodeo absurdo (sentidos únicos, giros prohibidos…),
+//    se repite ignorando sentidos y restricciones (carreras con calles
+//    cortadas o a contramano) y se usa si es claramente más corto.
+export async function routeWithFallbacks({ fetchImpl, valhallaUrl, points, mode, options }) {
+  let result = await valhallaRoute({ fetchImpl, valhallaUrl, points, mode, options });
+  if (!result.coords && result.status === 422 && points.some((p) => Number.isFinite(p.heading))) {
+    result = await valhallaRoute({ fetchImpl, valhallaUrl, points, mode, options, useHeadings: false });
+  }
+  const canRelax = (mode === 'bike' || mode === 'road') && !options.ignoreOneways;
+  if (!canRelax) return result;
+  const crow = crowDistance(points);
+  const length = result.coords ? lengthOf(result.coords) : Infinity;
+  if (result.coords && length <= Math.max(crow * 1.5, crow + 400)) return result;
+  const relaxedOptions = { ...options, ignoreOneways: true };
+  let relaxed = await valhallaRoute({ fetchImpl, valhallaUrl, points, mode, options: relaxedOptions });
+  if (!relaxed.coords && relaxed.status === 422) relaxed = await valhallaRoute({ fetchImpl, valhallaUrl, points, mode, options: relaxedOptions, useHeadings: false });
+  if (relaxed.coords && lengthOf(relaxed.coords) < length * 0.8) return { coords: relaxed.coords, relaxed: true };
+  return result;
 }
 
 // Reparte la traza en trozos (Valhalla limita longitud y puntos por traza),
@@ -255,12 +296,12 @@ export async function handleRoutePlannerFunction({ name, input = {}, valhallaUrl
   let routed;
   if (name === 'planRoute') {
     if (points.length > 50) return { handled: true, status: 400, body: { error: 'bad_request', message: 'Demasiados puntos para un tramo' } };
-    routed = mode === 'straight' ? { coords: straightLine(points) } : await valhallaRoute({ fetchImpl, valhallaUrl: base, points, mode, options });
+    routed = mode === 'straight' ? { coords: straightLine(points) } : await routeWithFallbacks({ fetchImpl, valhallaUrl: base, points, mode, options });
   } else {
     if (points.length > 200000) return { handled: true, status: 413, body: { error: 'too_large', message: 'Ruta demasiado grande' } };
     routed = await valhallaSnap({ fetchImpl, valhallaUrl: base, points, mode: mode === 'straight' ? 'bike' : mode, options: { ignoreOneways: true, ...options } });
   }
   if (!routed.coords) return { handled: true, ...routed };
   const coords = input.elevation === false ? routed.coords.map((c) => [round6(c[0]), round6(c[1]), null]) : await withElevation(routed.coords, { fetchImpl, valhallaUrl: base });
-  return { handled: true, status: 200, body: { coords, distance_m: Math.round(lengthOf(routed.coords)), mode, engine: mode === 'straight' ? 'straight' : 'valhalla' } };
+  return { handled: true, status: 200, body: { coords, distance_m: Math.round(lengthOf(routed.coords)), mode, engine: mode === 'straight' ? 'straight' : 'valhalla', relaxed: Boolean(routed.relaxed) } };
 }

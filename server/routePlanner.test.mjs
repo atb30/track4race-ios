@@ -92,3 +92,37 @@ test('línea recta no llama a Valhalla /route', async () => {
 test('otras funciones no se gestionan aquí', async () => {
   assert.deepEqual(await handleRoutePlannerFunction({ name: 'getWeatherData', input: {} }), { handled: false });
 });
+
+test('ruta directa (shortest) y rumbos en las paradas', async () => {
+  assert.equal(costingFor('bike', { direct: true }).costing_options.bicycle.shortest, true);
+  assert.equal(costingFor('foot', { direct: true }).costing_options.pedestrian.shortest, true);
+  assert.equal(costingFor('bike', {}).costing_options.bicycle.shortest, undefined);
+  const shape = [[-4.72, 41.65], [-4.7205, 41.6505]];
+  const bodies = [];
+  const fetchImpl = async (url, init) => {
+    const body = JSON.parse(init.body);
+    bodies.push(body);
+    // Con rumbos no hay ruta (sentido único): debe repetir sin rumbos.
+    if (body.locations[0].heading !== undefined) return reply(400, { error_code: 442 });
+    return reply(200, { trip: { legs: [{ shape: encode6(shape) }] } });
+  };
+  const result = await handleRoutePlannerFunction({ name: 'planRoute', input: { points: [{ lat: 41.65, lng: -4.72, heading: 370 }, { lat: 41.6505, lng: -4.7205 }], mode: 'bike', options: { ignoreOneways: true }, elevation: false }, valhallaUrl: 'http://v', fetchImpl });
+  assert.equal(result.status, 200);
+  assert.equal(bodies[0].locations[0].heading, 10);
+  assert.equal(bodies[1].locations[0].heading, undefined);
+});
+
+test('rodeo absurdo por sentidos únicos → se repite ignorándolos', async () => {
+  // Tramo de ~110 m en línea recta; la ruta legal da una vuelta de ~2 km.
+  const detour = [[-4.72, 41.65], [-4.73, 41.65], [-4.73, 41.66], [-4.72, 41.651]];
+  const direct = [[-4.72, 41.65], [-4.72, 41.651]];
+  const fetchImpl = async (url, init) => {
+    const body = JSON.parse(init.body);
+    const relaxed = body.costing_options.bicycle.ignore_oneways === true;
+    return reply(200, { trip: { legs: [{ shape: encode6(relaxed ? direct : detour) }] } });
+  };
+  const result = await handleRoutePlannerFunction({ name: 'planRoute', input: { points: [{ lat: 41.65, lng: -4.72 }, { lat: 41.651, lng: -4.72 }], mode: 'bike', elevation: false }, valhallaUrl: 'http://v', fetchImpl });
+  assert.equal(result.status, 200);
+  assert.equal(result.body.relaxed, true);
+  assert.equal(result.body.coords.length, 2);
+});

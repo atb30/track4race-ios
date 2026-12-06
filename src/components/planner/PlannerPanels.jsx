@@ -71,6 +71,7 @@ export function AutoPlotPanel({ value, onChange, onClose, en }) {
       )}
       {value.mode !== 'straight' && (
         <div className="mt-3 divide-y divide-[#EEF1F5]">
+          <Toggle label={L('Ruta más directa', 'Most direct route')} hint={L('Pasa justo por donde tocas, sin desviarse por calles paralelas', 'Goes exactly where you tap, without detours through side streets')} checked={value.direct !== false} onChange={(v) => set({ direct: v })} />
           {value.mode !== 'foot' && <Toggle label={L('Evitar vías principales', 'Avoid main roads')} hint={L('Autovías y carreteras con mucho tráfico', 'Motorways and busy roads')} checked={value.avoidMainRoads} onChange={(v) => set({ avoidMainRoads: v })} />}
           {value.mode !== 'foot' && <Toggle label={L('Evitar sin asfaltar', 'Avoid unpaved')} checked={value.avoidUnpaved} onChange={(v) => set({ avoidUnpaved: v })} />}
           {value.mode !== 'road' && <Toggle label={L('Preferir fuera de carretera', 'Prefer off-road')} hint={L('Caminos, pistas y senderos cuando los haya', 'Tracks and trails where available')} checked={value.preferOffRoad} onChange={(v) => set({ preferOffRoad: v })} />}

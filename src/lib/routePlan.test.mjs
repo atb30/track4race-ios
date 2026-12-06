@@ -145,3 +145,16 @@ test('partir en dos distancias y rellenar altitudes que faltan', async () => {
   const filled = fillElevationGaps([[0, 0, 100], [0, 0.001, null], [0, 0.002, null], [0, 0.003, 130], [0, 0.004, null]]);
   assert.deepEqual(filled.map((c) => c[2]), [100, 110, 120, 130, 130]);
 });
+
+test('rumbos de llegada/salida y partir una traza por un punto', async () => {
+  const { arrivalBearing, departureBearing, headingInto, headingOutOf, splitCoordsNear } = await import('./routePlan.mjs');
+  const north = line(-4, 41, 41.01);
+  assert.ok(Math.abs(arrivalBearing(north)) < 1 || Math.abs(arrivalBearing(north) - 360) < 1);
+  assert.ok(Math.abs(departureBearing([...north].reverse()) - 180) < 1);
+  const plan = threeLegPlan();
+  assert.ok(headingInto(plan, 2) < 1 || headingInto(plan, 2) > 359);
+  assert.ok(headingOutOf(plan, 0) < 1 || headingOutOf(plan, 0) > 359);
+  const parts = splitCoordsNear(north, { lng: -4, lat: 41.0051 });
+  assert.equal(parts[0].length + parts[1].length, north.length + 1);
+  assert.deepEqual(parts[0].at(-1), parts[1][0]);
+});

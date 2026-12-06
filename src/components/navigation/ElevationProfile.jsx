@@ -268,6 +268,26 @@ export default function ElevationProfile({
     return waypoints[0][key];
   };
 
+  // Parte ya recorrida: una segunda área, igual que el perfil, que solo llega
+  // hasta tu posición y lo oscurece. Así se oscurece solo el dibujo del perfil
+  // (no el cielo de encima). Se añade un punto interpolado exacto en tu posición.
+  const progressKm = currentPosition?.distance != null
+    ? Math.min(totalDistance, Math.max(0, currentPosition.distance / 1000))
+    : null;
+  const chartData = (() => {
+    if (progressKm === null || progressKm <= 0) return data;
+    const withDone = data.map((point) => ({ ...point, elevationDone: point.distance <= progressKm ? point.elevation : null }));
+    if (!data.some((point) => point.distance === progressKm)) {
+      const insertAt = withDone.findIndex((point) => point.distance > progressKm);
+      if (insertAt > 0) {
+        const elevation = interpolateValue(progressKm, data, 'elevation');
+        const neighbour = withDone[insertAt - 1];
+        withDone.splice(insertAt, 0, { ...neighbour, distance: progressKm, elevation, elevationDone: elevation, index: neighbour.index });
+      }
+    }
+    return withDone;
+  })();
+
   const poisWithData = pois.
   filter((poi) => {
     const poiType = poiTypes.find((pt) => pt.id === poi.poi_type_id);
@@ -840,7 +860,7 @@ export default function ElevationProfile({
       )}
 
       <ResponsiveContainer width="100%" height="100%">
-        <AreaChart data={data} onClick={handleChartClick} margin={{ top: 35, right: 20, left: 0, bottom: 20 }}>
+        <AreaChart data={chartData} onClick={handleChartClick} margin={{ top: 35, right: 20, left: 0, bottom: 20 }}>
           <defs><linearGradient id="gradeGradient" x1="0" y1="0" x2="1" y2="0">{createDynamicGradient()}</linearGradient></defs>
           <XAxis
             dataKey="distance"
@@ -866,16 +886,18 @@ export default function ElevationProfile({
             fillOpacity={1.0} 
             dot={false}
           />
-          {currentPosition?.distance != null && (
-            <ReferenceArea
-              x1={minDomain}
-              x2={Math.min(maxDomain, Math.max(minDomain, currentPosition.distance / 1000))}
-              y1={yDomainMin}
-              y2={yDomainMax}
-              fill="#64748b"
-              fillOpacity={0.28}
-              strokeOpacity={0}
-              ifOverflow="hidden"
+          {progressKm !== null && progressKm > 0 && (
+            <Area
+              type="monotone"
+              dataKey="elevationDone"
+              stroke="none"
+              fill="#0f172a"
+              fillOpacity={0.55}
+              dot={false}
+              activeDot={false}
+              connectNulls={false}
+              isAnimationActive={false}
+              baseValue={yDomainMin}
             />
           )}
           

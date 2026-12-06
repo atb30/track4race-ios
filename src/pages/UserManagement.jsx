@@ -367,10 +367,12 @@ export default function UserManagement() {
                   tabIndex={0}
                   onClick={(event) => { if (!event.target.closest('button')) { setSelectedUserId(user.id); setSelectedUserIdTeams(user.id); } }}
                   onKeyDown={(event) => { if (event.key === 'Enter') { setSelectedUserId(user.id); setSelectedUserIdTeams(user.id); } }}
-                  className={`flex flex-col sm:flex-row sm:items-center justify-between p-3 rounded-xl border gap-3 cursor-pointer transition-colors ${selectedUserId === user.id ? 'bg-[#E3ECF8] border-[#C9D8EF]' : 'bg-white border-[#E3E7ED] hover:bg-[#F7F8FA]'}`}
+                  className={`flex flex-col p-3 rounded-xl border gap-2.5 cursor-pointer transition-colors ${selectedUserId === user.id ? 'bg-[#E3ECF8] border-[#C9D8EF]' : 'bg-white border-[#E3E7ED] hover:bg-[#F7F8FA]'}`}
                 >
+                  <div className="flex min-w-0 items-center gap-3">
+                    <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-[#F3F5F8] text-xs font-bold text-[#374151]">{(user.full_name || user.email || '?').split(/[\s-]+/).filter(Boolean).slice(0, 2).map((w) => w[0]).join('').toUpperCase()}</span>
                   <div className="flex-1 min-w-0">
-                    <p className="font-medium text-slate-800">{user.full_name}</p>
+                    <p className="font-medium text-slate-800 truncate">{user.full_name}</p>
                     <p className="text-sm text-slate-500 truncate">{user.email}</p>
                     {user.can_upload_routes && (
                       <Badge className="mt-1 bg-[#E7F6EC] text-[#15803D] border-transparent hover:bg-[#E7F6EC]">
@@ -378,12 +380,13 @@ export default function UserManagement() {
                       </Badge>
                     )}
                   </div>
-                  <div className="flex gap-2 flex-wrap">
+                  </div>
+                  <div className="flex gap-2 pl-12">
                     <Button
                       onClick={() => handleToggleUploadPermission(user.id, user.can_upload_routes)}
                       variant={user.can_upload_routes ? "default" : "outline"}
                       size="sm"
-                      className={user.can_upload_routes ? "bg-[#0F3D7A] hover:bg-[#0B2F5E] text-white" : ""}
+                      className={`h-8 flex-1 rounded-lg px-2 text-xs ${user.can_upload_routes ? "bg-[#0F3D7A] hover:bg-[#0B2F5E] text-white" : ""}`}
                     >
                       <Upload className="w-4 h-4 mr-2" />
                       {user.can_upload_routes ? "Subida Activa" : "Activar Subida"}
@@ -392,6 +395,7 @@ export default function UserManagement() {
                       onClick={() => handleToggleUserRole(user.id, user.role)}
                       variant="outline"
                       size="sm"
+                      className="h-8 flex-1 rounded-lg px-2 text-xs"
                     >
                       <Shield className="w-4 h-4 mr-2 text-[#0F3D7A]" />
                       Hacer Admin

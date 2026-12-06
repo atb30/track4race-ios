@@ -4,12 +4,92 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Alert, AlertDescription } from "@/components/ui/alert";
-import { Users, Lock, Shield, UserMinus, Info, Save, Route as RouteIcon, Upload } from "lucide-react"; // Added Upload
+import { Search, Users, Lock, Shield, UserMinus, Info, Save, Route as RouteIcon, Upload } from "lucide-react"; // Added Upload
 import { createPageUrl } from "@/utils";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { motion, AnimatePresence } from "framer-motion";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"; // Added Tabs components
 import { useLanguage } from "../lib/LanguageContext";
+
+
+// Selector de acceso (rutas o equipos): arriba lo que ya tiene, con "Quitar";
+// debajo lo disponible, con buscador y "Añadir". Un toque por acción, todo a
+// ancho completo y sin desplazamiento horizontal.
+function AccessPicker({ items, allowedIds, setAllowedIds, en, kind, meta, swatch }) {
+  const [query, setQuery] = React.useState('');
+  const isRoutes = kind === 'routes';
+  const withAccess = items.filter((item) => allowedIds.includes(item.id));
+  const q = query.trim().toLowerCase();
+  const available = items.filter((item) => !allowedIds.includes(item.id) && (!q || `${item.name || ''} ${meta?.(item) || ''}`.toLowerCase().includes(q)));
+  const totalAvailable = items.length - withAccess.length;
+  const add = (id) => setAllowedIds([...allowedIds, id]);
+  const remove = (id) => setAllowedIds(allowedIds.filter((x) => x !== id));
+  const row = (item, action) => (
+    <div key={`${action}-${item.id}`} className="flex items-center gap-3 px-3 py-2.5">
+      {swatch && <span className="h-3 w-3 shrink-0 rounded-sm" style={{ backgroundColor: swatch(item) || '#9AA3AF' }} />}
+      <div className="min-w-0 flex-1">
+        <div className="break-words text-sm font-medium leading-snug text-[#111827]">{item.name}</div>
+        {meta?.(item) && <div className="break-words text-xs text-[#5B6474]">{meta(item)}</div>}
+      </div>
+      {action === 'remove' ? (
+        <button type="button" onClick={() => remove(item.id)} className="shrink-0 rounded-lg border border-[#E3E7ED] bg-white px-3 py-1.5 text-xs font-semibold text-[#B42318] hover:bg-[#FDECEC]">
+          {en ? 'Remove' : 'Quitar'}
+        </button>
+      ) : (
+        <button type="button" onClick={() => add(item.id)} className="shrink-0 rounded-lg bg-[#0F3D7A] px-3 py-1.5 text-xs font-semibold text-white hover:bg-[#0B2F5E]">
+          + {en ? 'Add' : 'Añadir'}
+        </button>
+      )}
+    </div>
+  );
+  return (
+    <div className="space-y-4">
+      <section className="overflow-hidden rounded-2xl border border-[#C9D8EF] bg-[#F1F6FD]">
+        <div className="flex items-center justify-between gap-2 px-3 py-2">
+          <h5 className="text-xs font-semibold uppercase tracking-wider text-[#0F3D7A]">
+            {isRoutes ? (en ? 'Routes with access' : 'Rutas con acceso') : (en ? 'Teams with access' : 'Equipos con acceso')} · {withAccess.length}
+          </h5>
+          {withAccess.length > 0 && (
+            <button type="button" onClick={() => setAllowedIds([])} className="text-xs font-semibold text-[#B42318]">{en ? 'Remove all' : (isRoutes ? 'Quitar todas' : 'Quitar todos')}</button>
+          )}
+        </div>
+        <div className="divide-y divide-[#DCE6F5] bg-white">
+          {withAccess.length === 0 ? (
+            <p className="px-3 py-4 text-center text-sm text-[#5B6474]">{isRoutes ? (en ? 'No route access yet' : 'Todavía sin acceso a rutas') : (en ? 'No team access yet' : 'Todavía sin acceso a equipos')}</p>
+          ) : withAccess.map((item) => row(item, 'remove'))}
+        </div>
+      </section>
+
+      <section className="overflow-hidden rounded-2xl border border-[#E3E7ED] bg-white">
+        <div className="flex flex-wrap items-center gap-2 border-b border-[#EEF1F5] px-3 py-2">
+          <h5 className="text-xs font-semibold uppercase tracking-wider text-[#5B6474]">
+            {en ? 'Available' : 'Disponibles'} · {totalAvailable}
+          </h5>
+          <label className="ml-auto flex h-8 min-w-[160px] flex-1 items-center gap-2 rounded-lg border border-[#E3E7ED] px-2.5 sm:max-w-[260px]">
+            <Search className="h-3.5 w-3.5 shrink-0 text-[#5B6474]" />
+            <input
+              type="search"
+              value={query}
+              onChange={(e) => setQuery(e.target.value)}
+              placeholder={isRoutes ? (en ? 'Search route…' : 'Buscar ruta…') : (en ? 'Search team…' : 'Buscar equipo…')}
+              aria-label={isRoutes ? (en ? 'Search route' : 'Buscar ruta') : (en ? 'Search team' : 'Buscar equipo')}
+              className="min-w-0 flex-1 bg-transparent text-sm outline-none"
+              style={{ height: '100%', border: 0, padding: 0 }}
+            />
+          </label>
+          {totalAvailable > 0 && (
+            <button type="button" onClick={() => setAllowedIds(items.map((item) => item.id))} className="text-xs font-semibold text-[#0F3D7A]">{en ? 'Add all' : (isRoutes ? 'Añadir todas' : 'Añadir todos')}</button>
+          )}
+        </div>
+        <div className="max-h-[360px] divide-y divide-[#EEF1F5] overflow-y-auto overflow-x-hidden overscroll-contain">
+          {available.length === 0 ? (
+            <p className="px-3 py-4 text-center text-sm text-[#5B6474]">{q ? (en ? 'Nothing matches the search' : 'Nada coincide con la búsqueda') : (en ? 'Nothing left to add' : 'No queda nada por añadir')}</p>
+          ) : available.map((item) => row(item, 'add'))}
+        </div>
+      </section>
+    </div>
+  );
+}
 
 export default function UserManagement() {
   const { language } = useLanguage();
@@ -446,7 +526,7 @@ export default function UserManagement() {
                       </Select>
                       {selectedUserId && (
                           <Button onClick={() => handleToggleUserRole(selectedUserId, 'user')} variant="outline" size="sm" className="w-full sm:w-auto">
-                              <Shield className="mr-2 h-4 w-4 text-green-600"/> Promover a Admin
+                              <Shield className="mr-2 h-4 w-4 text-[#0F3D7A]"/> Promover a Admin
                           </Button>
                       )}
                   </div>
@@ -456,106 +536,16 @@ export default function UserManagement() {
                       <motion.div initial={{ opacity: 0, y: -10 }} animate={{ opacity: 1, y: 0 }} className="pt-4 border-t border-slate-200 space-y-4">
                           <div className="flex justify-between items-center">
                               <h4 className="font-medium text-slate-700">{en ? 'Manage Route Access' : 'Gestionar Acceso a Rutas'}</h4>
-                              <div className="flex gap-2">
-                                  <Button type="button" size="xs" variant="outline" onClick={handleSelectAllRoutes}>{en ? 'All' : 'Todas'}</Button>
-                                  <Button type="button" size="xs" variant="outline" onClick={handleDeselectAllRoutes}>{en ? 'None' : 'Ninguna'}</Button>
-                              </div>
                           </div>
                           
-                          {/* Dual List Box Interface */}
-                          <div className="grid grid-cols-1 lg:grid-cols-[1fr_auto_1fr] gap-4 items-center">
-                              {/* Available Routes (Left) */}
-                              <div className="space-y-2">
-                                  <h5 className="font-medium text-sm text-slate-600">{en ? 'Available Routes' : 'Rutas Disponibles'}</h5>
-                                  <div className="border border-slate-200 rounded-lg h-64 overflow-y-auto bg-slate-50">
-                                      {allRoutes.filter(route => !allowedRouteIds.includes(route.id)).length === 0 ? (
-                                          <div className="h-full flex items-center justify-center text-slate-500 text-sm">
-                                              {en ? 'No routes available' : 'No hay rutas disponibles'}
-                                          </div>
-                                      ) : (
-                                          <div className="p-2 space-y-1">
-                                              {allRoutes.filter(route => !allowedRouteIds.includes(route.id)).map(route => (
-                                                  <div
-                                                      key={`available-${route.id}`}
-                                                      className={`p-2 rounded cursor-pointer text-sm transition-colors ${
-                                                          selectedAvailableRoutes.includes(route.id)
-                                                              ? 'bg-blue-100 border border-blue-300'
-                                                              : 'hover:bg-slate-100'
-                                                      }`}
-                                                      onClick={() => handleSelectAvailableRoute(route.id)}
-                                                  >
-                                                      <div className="font-medium text-slate-800">{route.name}</div>
-                                                      <div className="text-xs text-slate-500">{route.total_distance?.toFixed(1)} km</div>
-                                                  </div>
-                                              ))}
-                                          </div>
-                                      )}
-                                  </div>
-                              </div>
-
-                              {/* Control Buttons (Middle) */}
-                              <div className="flex lg:flex-col gap-2 justify-center">
-                                  <Button
-                                      type="button"
-                                      variant="outline"
-                                      size="sm"
-                                      disabled={selectedAvailableRoutes.length === 0}
-                                      onClick={handleAddRoutes}
-                                      className="flex items-center gap-2"
-                                  >
-                                      <span className="hidden lg:inline">→</span>
-                                      <span className="lg:hidden">↓</span>
-                                      <span className="hidden sm:inline">{en ? 'Add' : 'Añadir'}</span>
-                                  </Button>
-                                  <Button
-                                      type="button"
-                                      variant="outline"
-                                      size="sm"
-                                      disabled={selectedAccessRoutes.length === 0}
-                                      onClick={handleRemoveRoutes}
-                                      className="flex items-center gap-2"
-                                  >
-                                      <span className="hidden lg:inline">←</span>
-                                      <span className="lg:hidden">↑</span>
-                                      <span className="hidden sm:inline">{en ? 'Remove' : 'Quitar'}</span>
-                                  </Button>
-                              </div>
-
-                              {/* User's Routes (Right) */}
-                              <div className="space-y-2">
-                                  <h5 className="font-medium text-sm text-slate-600">{en ? 'Routes with Access' : 'Rutas con Acceso'}</h5>
-                                  <div className="border border-slate-200 rounded-lg h-64 overflow-y-auto bg-green-50">
-                                      {allRoutes.filter(route => allowedRouteIds.includes(route.id)).length === 0 ? (
-                                          <div className="h-full flex items-center justify-center text-slate-500 text-sm">
-                                              Sin acceso a rutas
-                                          </div>
-                                      ) : (
-                                          <div className="p-2 space-y-1">
-                                              {allRoutes.filter(route => allowedRouteIds.includes(route.id)).map(route => (
-                                                  <div
-                                                      key={`access-${route.id}`}
-                                                      className={`p-2 rounded cursor-pointer text-sm transition-colors ${
-                                                          selectedAccessRoutes.includes(route.id)
-                                                              ? 'bg-red-100 border border-red-300'
-                                                              : 'hover:bg-green-100'
-                                                      }`}
-                                                      onClick={() => handleSelectAccessRoute(route.id)}
-                                                  >
-                                                      <div className="font-medium text-slate-800">{route.name}</div>
-                                                      <div className="text-xs text-slate-500">{route.total_distance?.toFixed(1)} km</div>
-                                                  </div>
-                                              ))}
-                                          </div>
-                                      )}
-                                  </div>
-                              </div>
-                          </div>
-
-                          {/* Stats */}
-                          <div className="flex justify-between text-xs text-slate-500 bg-slate-50 p-2 rounded">
-                              <span>{en ? 'Available:' : 'Disponibles:'} {allRoutes.filter(route => !allowedRouteIds.includes(route.id)).length}</span>
-                              <span>{en ? 'With access:' : 'Con acceso:'} {allowedRouteIds.length}</span>
-                          </div>
+                          <AccessPicker
+                            items={allRoutes}
+                            allowedIds={allowedRouteIds}
+                            setAllowedIds={setAllowedRouteIds}
+                            en={en}
+                            kind="routes"
+                            meta={(route) => (Number.isFinite(Number(route.total_distance)) ? `${Number(route.total_distance).toFixed(1)} km` : '')}
+                          />
 
                           <div className="flex justify-end">
                               <Button onClick={handleSavePermissions} disabled={isSaving}>
@@ -583,7 +573,7 @@ export default function UserManagement() {
                       </Select>
                       {selectedUserIdTeams && (
                           <Button onClick={() => handleToggleUserRole(selectedUserIdTeams, 'user')} variant="outline" size="sm" className="w-full sm:w-auto">
-                              <Shield className="mr-2 h-4 w-4 text-green-600"/> Promover a Admin
+                              <Shield className="mr-2 h-4 w-4 text-[#0F3D7A]"/> Promover a Admin
                           </Button>
                       )}
                   </div>
@@ -593,118 +583,17 @@ export default function UserManagement() {
                       <motion.div initial={{ opacity: 0, y: -10 }} animate={{ opacity: 1, y: 0 }} className="pt-4 border-t border-slate-200 space-y-4">
                         <div className="flex justify-between items-center">
                           <h4 className="font-medium text-slate-700">{en ? 'Manage Team Access' : 'Gestionar Acceso a Equipos'}</h4>
-                          <div className="flex gap-2">
-                            <Button type="button" size="xs" variant="outline" onClick={handleSelectAllTeams}>{en ? 'All' : 'Todos'}</Button>
-                            <Button type="button" size="xs" variant="outline" onClick={handleDeselectAllTeams}>{en ? 'None' : 'Ninguno'}</Button>
-                          </div>
                         </div>
                         
-                        {/* Dual List Box Interface for Teams */}
-                        <div className="grid grid-cols-1 lg:grid-cols-[1fr_auto_1fr] gap-4 items-center">
-                          {/* Available Teams (Left) */}
-                          <div className="space-y-2">
-                            <h5 className="font-medium text-sm text-slate-600">{en ? 'Available Teams' : 'Equipos Disponibles'}</h5>
-                            <div className="border border-slate-200 rounded-lg h-64 overflow-y-auto bg-slate-50">
-                              {allTeams.filter(team => !allowedTeamIds.includes(team.id)).length === 0 ? (
-                                <div className="h-full flex items-center justify-center text-slate-500 text-sm">
-                                  {en ? 'No teams available' : 'No hay equipos disponibles'}
-                                </div>
-                              ) : (
-                                <div className="p-2 space-y-1">
-                                  {allTeams.filter(team => !allowedTeamIds.includes(team.id)).map(team => (
-                                    <div
-                                      key={`available-${team.id}`}
-                                      className={`p-2 rounded cursor-pointer text-sm transition-colors ${
-                                        selectedAvailableTeams.includes(team.id)
-                                          ? 'bg-blue-100 border border-blue-300'
-                                          : 'hover:bg-slate-100'
-                                      }`}
-                                      onClick={() => handleSelectAvailableTeam(team.id)}
-                                    >
-                                      <div className="flex items-center gap-2">
-                                        <div 
-                                          className="w-3 h-3 rounded-full" 
-                                          style={{ backgroundColor: team.color }}
-                                        ></div>
-                                        <div className="font-medium text-slate-800">{team.name}</div>
-                                      </div>
-                                      <div className="text-xs text-slate-500">{team.description || (en ? 'No description' : 'Sin descripción')}</div>
-                                    </div>
-                                  ))}
-                                </div>
-                              )}
-                            </div>
-                          </div>
-
-                          {/* Control Buttons (Middle) */}
-                          <div className="flex lg:flex-col gap-2 justify-center">
-                            <Button
-                              type="button"
-                              variant="outline"
-                              size="sm"
-                              disabled={selectedAvailableTeams.length === 0}
-                              onClick={handleAddTeams}
-                              className="flex items-center gap-2"
-                            >
-                              <span className="hidden lg:inline">→</span>
-                              <span className="lg:hidden">↓</span>
-                              <span className="hidden sm:inline">{en ? 'Add' : 'Añadir'}</span>
-                            </Button>
-                            <Button
-                              type="button"
-                              variant="outline"
-                              size="sm"
-                              disabled={selectedAccessTeams.length === 0}
-                              onClick={handleRemoveTeams}
-                              className="flex items-center gap-2"
-                            >
-                              <span className="hidden lg:inline">←</span>
-                              <span className="lg:hidden">↑</span>
-                              <span className="hidden sm:inline">{en ? 'Remove' : 'Quitar'}</span>
-                            </Button>
-                          </div>
-
-                          {/* User's Teams (Right) */}
-                          <div className="space-y-2">
-                            <h5 className="font-medium text-sm text-slate-600">{en ? 'Teams with Access' : 'Equipos con Acceso'}</h5>
-                            <div className="border border-slate-200 rounded-lg h-64 overflow-y-auto bg-green-50">
-                              {allTeams.filter(team => allowedTeamIds.includes(team.id)).length === 0 ? (
-                                <div className="h-full flex items-center justify-center text-slate-500 text-sm">
-                                  {en ? 'No team access' : 'Sin acceso a equipos'}
-                                </div>
-                              ) : (
-                                <div className="p-2 space-y-1">
-                                  {allTeams.filter(team => allowedTeamIds.includes(team.id)).map(team => (
-                                    <div
-                                      key={`access-${team.id}`}
-                                      className={`p-2 rounded cursor-pointer text-sm transition-colors ${
-                                        selectedAccessTeams.includes(team.id)
-                                          ? 'bg-red-100 border border-red-300'
-                                          : 'hover:bg-green-100'
-                                      }`}
-                                      onClick={() => handleSelectAccessTeam(team.id)}
-                                    >
-                                      <div className="flex items-center gap-2">
-                                        <div 
-                                          className="w-3 h-3 rounded-full" 
-                                          style={{ backgroundColor: team.color }}
-                                        ></div>
-                                        <div className="font-medium text-slate-800">{team.name}</div>
-                                      </div>
-                                      <div className="text-xs text-slate-500">{team.description || (en ? 'No description' : 'Sin descripción')}</div>
-                                    </div>
-                                  ))}
-                                </div>
-                              )}
-                            </div>
-                          </div>
-                        </div>
-
-                        {/* Stats */}
-                        <div className="flex justify-between text-xs text-slate-500 bg-slate-50 p-2 rounded">
-                          <span>{en ? 'Available:' : 'Disponibles:'} {allTeams.filter(team => !allowedTeamIds.includes(team.id)).length}</span>
-                          <span>{en ? 'With access:' : 'Con acceso:'} {allowedTeamIds.length}</span>
-                        </div>
+                        <AccessPicker
+                          items={allTeams}
+                          allowedIds={allowedTeamIds}
+                          setAllowedIds={setAllowedTeamIds}
+                          en={en}
+                          kind="teams"
+                          meta={(team) => team.description || ''}
+                          swatch={(team) => team.color}
+                        />
 
                         <div className="flex justify-end">
                           <Button onClick={handleSaveTeamPermissions} disabled={isSavingTeams}>

@@ -2,6 +2,7 @@ import React, { useEffect, useMemo, useRef, useState } from "react";
 import maplibregl from "maplibre-gl";
 import "maplibre-gl/dist/maplibre-gl.css";
 import { base44 } from "@/api/base44Client";
+import { getStreetViewMetadata } from "@/functions/getStreetViewMetadata";
 import { bearingBetween, normalizeBearing, pointAtDistance, smoothHeading, targetHeading } from "./mapHeading.mjs";
 import { createRunnerMotion } from "./runnerMotion.mjs";
 
@@ -140,6 +141,8 @@ export default function VectorMapView({
   onMapInteraction,
   onMapReady,
   onMapVisible,
+  onStreetViewOpen,
+  profileVisible = true,
 }) {
   const containerRef = useRef(null);
   const mapRef = useRef(null);
@@ -470,10 +473,104 @@ export default function VectorMapView({
     map.easeTo(options);
   }, [ready, followUser, mapOrientation, manualRotation, currentPosition, speedKmh, waypoints]);
 
+  // --- Muñequito de Street View ---------------------------------------------
+  // Mismo sistema que en el mapa de Google: se arrastra, se marca el punto del
+  // GPX más cercano (hasta 300 m), y al soltar se busca una panorámica de
+  // Street View en ese punto y se abre la ventana.
+  const pegmanRef = useRef(null);
+  const svTargetRef = useRef(null);
+  const [svDragging, setSvDragging] = useState(false);
+  const onStreetViewOpenRef = useRef(onStreetViewOpen);
+  useEffect(() => { onStreetViewOpenRef.current = onStreetViewOpen; }, [onStreetViewOpen]);
+
+  const startPegmanDrag = (event) => {
+    const map = mapRef.current;
+    if (!map || !onStreetViewOpenRef.current) return;
+    event.preventDefault();
+    event.stopPropagation();
+    setSvDragging(true);
+    const ghost = pegmanRef.current.cloneNode(true);
+    Object.assign(ghost.style, { position: "fixed", zIndex: "10000", pointerEvents: "none", opacity: "0.85", transform: "scale(1.1)", margin: "0", right: "auto", bottom: "auto" });
+    document.body.appendChild(ghost);
+    let candidate = null;
+    let removeTimer = null;
+    const removeTarget = () => { window.clearTimeout(removeTimer); svTargetRef.current?.remove(); svTargetRef.current = null; };
+    const targetElement = (state) => {
+      const colors = { search: ["#facc15", "rgba(253,224,71,.32)"], check: ["#3b82f6", "rgba(147,197,253,.5)"], none: ["#94a3b8", "rgba(203,213,225,.3)"] }[state];
+      const el = document.createElement("div");
+      el.style.cssText = `width:22px;height:22px;border-radius:50%;border:3px solid ${colors[0]};background:${colors[1]};pointer-events:none`;
+      return el;
+    };
+    const setTarget = (point, state = "search") => {
+      if (!point) { removeTarget(); return; }
+      svTargetRef.current?.remove();
+      svTargetRef.current = new maplibregl.Marker({ element: targetElement(state) }).setLngLat([point.lng, point.lat]).addTo(map);
+    };
+    const nearestTrackPoint = (lat, lng) => {
+      let best = null, bestDistance = Infinity;
+      const kx = 111320 * Math.cos(lat * Math.PI / 180), ky = 110540;
+      for (const p of waypoints) {
+        const d = Math.hypot((p.lng - lng) * kx, (p.lat - lat) * ky);
+        if (d < bestDistance) { best = p; bestDistance = d; }
+      }
+      return best && bestDistance <= 300 ? best : null;
+    };
+    const move = (e) => {
+      e.preventDefault?.();
+      ghost.style.left = `${e.clientX - ghost.offsetWidth / 2}px`;
+      ghost.style.top = `${e.clientY - ghost.offsetHeight * 0.35}px`;
+      const rect = map.getContainer().getBoundingClientRect();
+      if (e.clientX < rect.left || e.clientX > rect.right || e.clientY < rect.top || e.clientY > rect.bottom) { candidate = null; removeTarget(); return; }
+      const ll = map.unproject([e.clientX - rect.left, e.clientY - rect.top]);
+      candidate = nearestTrackPoint(ll.lat, ll.lng);
+      setTarget(candidate);
+    };
+    const stop = async () => {
+      document.removeEventListener("pointermove", move);
+      document.removeEventListener("pointerup", stop);
+      document.removeEventListener("pointercancel", stop);
+      ghost.remove();
+      setSvDragging(false);
+      if (!candidate) { removeTarget(); return; }
+      setTarget(candidate, "check");
+      try {
+        const metadata = await getStreetViewMetadata({ latitude: candidate.lat, longitude: candidate.lng });
+        if (metadata?.available) {
+          onStreetViewOpenRef.current?.({ lat: metadata.location?.lat ?? candidate.lat, lng: metadata.location?.lng ?? candidate.lng, panoId: metadata.panoId });
+          removeTarget();
+        } else {
+          setTarget(candidate, "none");
+          removeTimer = window.setTimeout(removeTarget, 700);
+        }
+      } catch {
+        removeTarget();
+      }
+    };
+    move(event);
+    document.addEventListener("pointermove", move, { passive: false });
+    document.addEventListener("pointerup", stop, { once: true });
+    document.addEventListener("pointercancel", stop, { once: true });
+  };
+
   return (
     <div className="t4r-vector-map relative w-full h-full" style={{ borderRadius: 12, overflow: "hidden" }}>
       <div ref={containerRef} className="absolute inset-0" />
-      <style>{`.t4r-vector-marker{cursor:pointer;line-height:0}.t4r-vector-map .maplibregl-ctrl-attrib{font-size:10px}`}</style>
+      {onStreetViewOpen && (
+        <img
+          ref={pegmanRef}
+          src="/streetview-pegman.png"
+          alt="Street View"
+          title="Arrastra sobre la ruta para ver en Street View"
+          draggable={false}
+          onPointerDown={startPegmanDrag}
+          className={`t4r-pegman absolute right-2 z-[1002] select-none ${profileVisible ? "t4r-pegman-over-profile" : "bottom-8"}`}
+          style={{ width: 40, height: 50, objectFit: "contain", touchAction: "none", cursor: svDragging ? "grabbing" : "grab", opacity: svDragging ? 1 : 0.75 }}
+        />
+      )}
+      <style>{`.t4r-vector-marker{cursor:pointer;line-height:0}.t4r-vector-map .maplibregl-ctrl-attrib{font-size:10px}
+        .t4r-pegman-over-profile{bottom:calc(clamp(120px, 24vh, 240px) + 8px)}
+        @media (max-width:640px){.t4r-pegman-over-profile{bottom:calc(clamp(100px, 21vh, 180px) + 8px)}}
+        @media (max-height:500px) and (orientation:landscape){.t4r-pegman-over-profile{bottom:calc(clamp(110px, 34vh, 160px) + 6px)}}`}</style>
     </div>
   );
 }

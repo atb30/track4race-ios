@@ -2609,6 +2609,8 @@ export default function Navigation() {
                 onMapInteraction={handleUserMapInteraction}
                 onMapReady={handleMapReady}
                 onMapVisible={() => setVisibleTrackId(activeTrack.id)}
+                onStreetViewOpen={setStreetViewPosition}
+                profileVisible={showElevationProfile}
               />
             </div>
           ) : (

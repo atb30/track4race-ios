@@ -5,7 +5,7 @@ import { useLiveRunners } from "@/lib/useLiveRunners";
 import { registerTraccarDevice } from "@/functions/registerTraccarDevice";
 import { Button } from "@/components/ui/button";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import { Users, Plus, Edit, Trash2, UserCheck, Smartphone, FileText, Satellite, AlertTriangle, RefreshCw } from "lucide-react";
+import { Users, Plus, Edit, Trash2, UserCheck, Smartphone, FileText, Satellite, AlertTriangle, RefreshCw, Search, ChevronRight } from "lucide-react";
 import { AnimatePresence } from "framer-motion";
 import { createPageUrl } from "@/utils";
 import { Badge } from "@/components/ui/badge";
@@ -43,6 +43,11 @@ export default function RunnerManagement() {
 
   const urlParams = new URLSearchParams(window.location.search);
   const defaultTab = urlParams.get('tab') || 'runners';
+  const [activeTab, setActiveTab] = useState(defaultTab);
+  const [runnerQuery, setRunnerQuery] = useState('');
+  const [runnerTeam, setRunnerTeam] = useState('all');
+  const [runnerState, setRunnerState] = useState('all');
+  const [deviceQuery, setDeviceQuery] = useState('');
 
   const loadAllData = async () => {
     setIsLoading(true);
@@ -139,6 +144,32 @@ export default function RunnerManagement() {
 
   const getLiveDataForDevice = (imei) => liveGpsData.find(d => d.device_imei === imei);
 
+
+  const initials = (name) => String(name || '?').split(/[\s-]+/).filter(Boolean).slice(0, 2).map((w) => w[0]).join('').toUpperCase();
+  const searchBox = (value, onChange, placeholder) => (
+    <label className="flex h-10 min-w-[180px] flex-1 items-center gap-2 rounded-xl border border-[#E3E7ED] bg-white px-3">
+      <Search className="h-4 w-4 shrink-0 text-[#5B6474]" />
+      <input type="search" value={value} onChange={(e) => onChange(e.target.value)} placeholder={placeholder} aria-label={placeholder}
+        className="min-w-0 flex-1 bg-transparent text-sm outline-none" style={{ height: '100%', border: 0, padding: 0 }} />
+    </label>
+  );
+  const segmented = (value, onChange, options) => (
+    <div className="inline-flex shrink-0 gap-1 rounded-xl bg-[#E9ECF1] p-[3px]" role="group">
+      {options.map(([v, label]) => (
+        <button key={v} type="button" onClick={() => onChange(v)} aria-pressed={value === v}
+          className={`whitespace-nowrap rounded-[9px] px-3 py-1.5 text-sm font-semibold transition-colors ${value === v ? 'bg-white text-[#111827] shadow-sm' : 'text-[#5B6474] hover:text-[#111827]'}`}>{label}</button>
+      ))}
+    </div>
+  );
+  const rq = runnerQuery.trim().toLowerCase();
+  const visibleRunners = runners
+    .filter((r) => runnerTeam === 'all' || r.team_id === runnerTeam)
+    .filter((r) => runnerState === 'all' || (runnerState === 'active' ? r.is_active : !r.is_active))
+    .filter((r) => !rq || `${r.name || ''} ${r.device_id || ''} ${r.phone_number || ''}`.toLowerCase().includes(rq))
+    .sort((a, b) => String(a.name || '').localeCompare(String(b.name || ''), 'es'));
+  const dq = deviceQuery.trim().toLowerCase();
+  const visibleDevices = gpsDevices.filter((d) => !dq || `${d.device_name || ''} ${d.device_imei || ''} ${runners.find((r) => r.id === d.runner_id)?.name || ''}`.toLowerCase().includes(dq));
+
   if (isLoading || !userRole) {
     return <LoadingScreen message={en ? 'Loading runner management...' : 'Cargando gestión de corredores...'} />;
   }
@@ -150,7 +181,7 @@ export default function RunnerManagement() {
         <p className="mt-1 text-sm text-[#5B6474]">{en ? 'Manage runners, teams and GPS devices' : 'Gestiona corredores, equipos y dispositivos GPS'}</p>
       </div>
 
-      <Tabs defaultValue={defaultTab}>
+      <Tabs value={activeTab} onValueChange={setActiveTab}>
         <TabsList className="grid grid-cols-4 w-full sm:w-auto mb-4">
           <TabsTrigger value="runners"><UserCheck className="w-4 h-4 mr-2"/>{en ? 'Runners' : 'Corredores'}</TabsTrigger>
           <TabsTrigger value="devices"><Smartphone className="w-4 h-4 mr-2"/>{en ? 'Devices' : 'Dispositivos'}</TabsTrigger>
@@ -160,10 +191,19 @@ export default function RunnerManagement() {
 
         <TabsContent value="runners">
           <Card>
-             <div className="p-4 flex justify-between items-center"><h2 className="text-lg font-semibold">{runners.length} {en ? 'Runners' : 'Corredores'}</h2><Button onClick={() => { setEditingRunner(null); setShowRunnerForm(true); }}><Plus className="w-4 h-4 mr-2"/>{en ? 'Add' : 'Añadir'}</Button></div>
+             <div className="flex flex-wrap items-center gap-2 border-b border-[#EEF1F5] p-3">
+               {searchBox(runnerQuery, setRunnerQuery, en ? 'Search runner or device…' : 'Buscar corredor o dispositivo…')}
+               <select value={runnerTeam} onChange={(e) => setRunnerTeam(e.target.value)} aria-label={en ? 'Team' : 'Equipo'} className="h-10 rounded-xl border border-[#E3E7ED] bg-white px-3 text-sm">
+                 <option value="all">{en ? 'All teams' : 'Todos los equipos'}</option>
+                 {teams.map((t) => <option key={t.id} value={t.id}>{t.name}</option>)}
+               </select>
+               {segmented(runnerState, setRunnerState, [['all', en ? 'All' : 'Todos'], ['active', en ? 'Active' : 'Activos'], ['inactive', en ? 'Inactive' : 'Inactivos']])}
+               <Button className="ml-auto h-10" onClick={() => { setEditingRunner(null); setShowRunnerForm(true); }}><Plus className="w-4 h-4 mr-2"/>{en ? 'Add runner' : 'Añadir corredor'}</Button>
+             </div>
+             <p className="px-4 pt-2 text-xs text-[#5B6474]">{visibleRunners.length === runners.length ? `${runners.length} ${en ? 'runners' : 'corredores'}` : `${visibleRunners.length} ${en ? 'of' : 'de'} ${runners.length} ${en ? 'runners' : 'corredores'}`} · {en ? 'tap a runner to edit it' : 'toca un corredor para editarlo'}</p>
              <div className="max-h-[min(55vh,520px)] overflow-auto overscroll-contain"><Table>
                 <TableHeader><TableRow><TableHead>{en ? 'Name' : 'Nombre'}</TableHead><TableHead>{en ? 'Device' : 'Dispositivo'}</TableHead><TableHead>{en ? 'Team' : 'Equipo'}</TableHead><TableHead>{en ? 'Status' : 'Estado'}</TableHead><TableHead>{en ? 'Actions' : 'Acciones'}</TableHead></TableRow></TableHeader>
-                <TableBody>{runners.map(r => { const team = teams.find(t=>t.id===r.team_id); return (<TableRow key={r.id}>
+                <TableBody>{visibleRunners.length === 0 && <TableRow><TableCell colSpan={5} className="py-10 text-center text-sm text-[#5B6474]">{en ? 'No runner matches the filters.' : 'Ningún corredor coincide con los filtros.'}</TableCell></TableRow>}{visibleRunners.map(r => { const team = teams.find(t=>t.id===r.team_id); return (<TableRow key={r.id} className="cursor-pointer" onClick={(e) => { if (!e.target.closest('button')) { setEditingRunner(r); setShowRunnerForm(true); } }}>
                     <TableCell className="font-medium"><div className="flex items-center gap-2.5"><span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full border-[2.5px] text-[11px] font-bold" style={{ borderColor: team?.color || '#C9CFD8' }}>{(r.name || '?').split(' ').filter(Boolean).slice(0, 2).map((w) => w[0]).join('').toUpperCase()}</span><span>{r.name}</span></div></TableCell>
                     <TableCell className="font-mono">{r.device_id}</TableCell>
                     <TableCell>{team && <span className="inline-flex items-center gap-1.5 text-sm"><span className="h-2.5 w-2.5 rounded-sm" style={{ backgroundColor: team.color }} />{team.name}</span>}</TableCell>
@@ -176,19 +216,20 @@ export default function RunnerManagement() {
 
         <TabsContent value="devices">
           <Card>
-            <div className="p-4 flex justify-between items-center">
+            <div className="p-4 flex flex-wrap gap-3 justify-between items-center border-b border-[#EEF1F5]">
                 <div>
                     <h2 className="text-lg font-semibold">{gpsDevices.length} {en ? 'GPS Devices' : 'Dispositivos GPS'}</h2>
                     {lastUpdate && <p className="text-xs text-slate-500">{en ? 'Locations updated' : 'Ubicaciones actualizadas'} {en ? `${Math.round((new Date() - lastUpdate) / 1000)}s ago` : `hace ${Math.round((new Date() - lastUpdate) / 1000)}s`} <RefreshCw className={`inline w-3 h-3 ${isRefreshing ? 'animate-spin' : ''}`}/></p>}
                 </div>
-                <div className="flex gap-2">
+                <div className="flex flex-wrap gap-2">
+                    {searchBox(deviceQuery, setDeviceQuery, en ? 'Search device, IMEI or runner…' : 'Buscar dispositivo, IMEI o corredor…')}
                     <Button onClick={() => setShowConfigGuide(true)} variant="outline"><FileText className="w-4 h-4 mr-2" />{en ? 'Guide' : 'Guía'}</Button>
                     <Button onClick={() => { setEditingDevice(null); setShowDeviceForm(true); }}><Plus className="w-4 h-4 mr-2"/>{en ? 'Add Device' : 'Añadir Dispositivo'}</Button>
                 </div>
             </div>
             <div className="max-h-[min(55vh,520px)] overflow-auto overscroll-contain"><Table>
                 <TableHeader><TableRow><TableHead>{en ? 'Name' : 'Nombre'}</TableHead><TableHead>IMEI</TableHead><TableHead>{en ? 'Runner' : 'Corredor'}</TableHead><TableHead>{en ? 'Status' : 'Estado'}</TableHead><TableHead>{en ? 'Battery' : 'Batería'}</TableHead><TableHead>{en ? 'Actions' : 'Acciones'}</TableHead></TableRow></TableHeader>
-                <TableBody>{gpsDevices.map(d => {
+                <TableBody>{visibleDevices.map(d => {
                     const runner = runners.find(r => r.id === d.runner_id);
                     const liveData = getLiveDataForDevice(d.device_imei);
                     return (<TableRow key={d.id}>
@@ -208,11 +249,29 @@ export default function RunnerManagement() {
             <Card>
                 <div className="p-4 flex justify-between items-center"><h2 className="text-lg font-semibold">{teams.length} {en ? 'Teams' : 'Equipos'}</h2><Button onClick={() => { setEditingTeam(null); setShowTeamForm(true); }}><Plus className="w-4 h-4 mr-2"/>{en ? 'New Team' : 'Nuevo Equipo'}</Button></div>
                 <div className="p-4 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
-                    {teams.map(t => <div key={t.id} className="rounded-2xl border border-[#E3E7ED] bg-white p-4" style={{ borderTop: `4px solid ${t.color || '#E3E7ED'}` }}>
-                        <div className="flex justify-between items-start"><h3 className="font-semibold" style={{color:t.color}}>{t.name}</h3><div className="flex gap-1"><Button variant="ghost" size="icon" onClick={() => { setEditingTeam(t); setShowTeamForm(true); }}><Edit className="w-4"/></Button><Button variant="ghost" size="icon" onClick={() => handleDelete(Team, t.id, en ? 'Delete team?' : 'Eliminar equipo?')}><Trash2 className="w-4"/></Button></div></div>
-                        <p className="text-sm text-slate-600">{t.description || (en ? 'No description' : 'Sin descripción')}</p>
-                        <p className="text-xs text-slate-500 mt-2">{runners.filter(r=>r.team_id===t.id).length} corredores</p>
-                    </div>)}
+                    {teams.map(t => { const members = runners.filter(r => r.team_id === t.id); return (
+                      <div key={t.id} className="flex flex-col rounded-2xl border border-[#E3E7ED] bg-white p-4" style={{ borderTop: `4px solid ${t.color || '#E3E7ED'}` }}>
+                        <div className="flex items-start justify-between gap-2">
+                          <div className="min-w-0">
+                            <h3 className="flex items-center gap-2 font-semibold text-[#111827]"><span className="h-3 w-3 shrink-0 rounded-sm" style={{ backgroundColor: t.color }} /><span className="break-words">{t.name}</span></h3>
+                            <p className="mt-0.5 text-sm text-slate-600">{t.description || (en ? 'No description' : 'Sin descripción')}</p>
+                          </div>
+                          <div className="flex shrink-0 gap-1"><Button variant="ghost" size="icon" onClick={() => { setEditingTeam(t); setShowTeamForm(true); }}><Edit className="w-4"/></Button><Button variant="ghost" size="icon" onClick={() => handleDelete(Team, t.id, en ? 'Delete team?' : 'Eliminar equipo?')}><Trash2 className="w-4"/></Button></div>
+                        </div>
+                        <div className="mt-3 flex flex-wrap gap-1.5">
+                          {members.slice(0, 8).map((m) => (
+                            <span key={m.id} title={m.name} className="flex h-7 w-7 items-center justify-center rounded-full border-2 text-[10px] font-bold" style={{ borderColor: t.color || '#C9CFD8' }}>{initials(m.name)}</span>
+                          ))}
+                          {members.length > 8 && <span className="flex h-7 items-center rounded-full bg-[#F3F5F8] px-2 text-[11px] font-semibold text-[#5B6474]">+{members.length - 8}</span>}
+                          {members.length === 0 && <span className="text-xs text-[#5B6474]">{en ? 'No runners yet' : 'Todavía sin corredores'}</span>}
+                        </div>
+                        <button type="button" onClick={() => { setRunnerTeam(t.id); setRunnerState('all'); setRunnerQuery(''); setActiveTab('runners'); }}
+                          className="mt-3 flex items-center justify-between rounded-xl bg-[#F3F5F8] px-3 py-2 text-sm font-semibold text-[#0F3D7A] hover:bg-[#E3ECF8]">
+                          <span>{members.length} {en ? (members.length === 1 ? 'runner' : 'runners') : (members.length === 1 ? 'corredor' : 'corredores')}</span>
+                          <span className="flex items-center gap-1">{en ? 'See runners' : 'Ver corredores'}<ChevronRight className="h-4 w-4" /></span>
+                        </button>
+                      </div>
+                    ); })}
                 </div>
             </Card>
         </TabsContent>

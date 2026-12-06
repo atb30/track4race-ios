@@ -17,6 +17,7 @@ import GpsDeviceForm from "../components/gps/GpsDeviceForm";
 import GpsConfigurationGuide from "../components/gps/GpsConfigurationGuide";
 import TraccarSyncPanel from "../components/gps/TraccarSyncPanel";
 import SensorManagerDialog from "../components/gps/SensorManagerDialog";
+import PairedSensors, { usePairedSensors } from "../components/gps/PairedSensors";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import LoadingScreen from "../components/common/LoadingScreen";
 import { useLanguage } from "../lib/LanguageContext";
@@ -50,6 +51,9 @@ export default function RunnerManagement() {
   const [runnerState, setRunnerState] = useState('all');
   const [deviceQuery, setDeviceQuery] = useState('');
   const [sensorDialog, setSensorDialog] = useState(null); // { deviceId, title }
+  const [sensorRefresh, setSensorRefresh] = useState(0);
+  const pairedSensors = usePairedSensors([...runners.map((r) => r.device_id), ...gpsDevices.map((d) => d.device_imei)], sensorRefresh);
+  const openSensors = (deviceId, title) => setSensorDialog({ deviceId: String(deviceId).toUpperCase(), title });
 
   const loadAllData = async () => {
     setIsLoading(true);
@@ -210,12 +214,13 @@ export default function RunnerManagement() {
              </div>
              <p className="px-4 pt-2 text-xs text-[#5B6474]">{visibleRunners.length === runners.length ? `${runners.length} ${en ? 'runners' : 'corredores'}` : `${visibleRunners.length} ${en ? 'of' : 'de'} ${runners.length} ${en ? 'runners' : 'corredores'}`} · {en ? 'tap a runner to edit it' : 'toca un corredor para editarlo'}</p>
              <div className="max-h-[min(55vh,520px)] overflow-auto overscroll-contain"><Table>
-                <TableHeader><TableRow><TableHead>{en ? 'Name' : 'Nombre'}</TableHead><TableHead>{en ? 'Device' : 'Dispositivo'}</TableHead><TableHead>{en ? 'Team' : 'Equipo'}</TableHead><TableHead>{en ? 'Status' : 'Estado'}</TableHead><TableHead>{en ? 'Actions' : 'Acciones'}</TableHead></TableRow></TableHeader>
-                <TableBody>{visibleRunners.length === 0 && <TableRow><TableCell colSpan={5} className="py-10 text-center text-sm text-[#5B6474]">{en ? 'No runner matches the filters.' : 'Ningún corredor coincide con los filtros.'}</TableCell></TableRow>}{visibleRunners.map(r => { const team = teams.find(t=>t.id===r.team_id); return (<TableRow key={r.id} className="cursor-pointer" onClick={(e) => { if (!e.target.closest('button')) { setEditingRunner(r); setShowRunnerForm(true); } }}>
+                <TableHeader><TableRow><TableHead>{en ? 'Name' : 'Nombre'}</TableHead><TableHead>{en ? 'Device' : 'Dispositivo'}</TableHead><TableHead>{en ? 'Team' : 'Equipo'}</TableHead><TableHead>{en ? 'Status' : 'Estado'}</TableHead><TableHead>{en ? 'Sensors' : 'Sensores'}</TableHead><TableHead>{en ? 'Actions' : 'Acciones'}</TableHead></TableRow></TableHeader>
+                <TableBody>{visibleRunners.length === 0 && <TableRow><TableCell colSpan={6} className="py-10 text-center text-sm text-[#5B6474]">{en ? 'No runner matches the filters.' : 'Ningún corredor coincide con los filtros.'}</TableCell></TableRow>}{visibleRunners.map(r => { const team = teams.find(t=>t.id===r.team_id); return (<TableRow key={r.id} className="cursor-pointer" onClick={(e) => { if (!e.target.closest('button')) { setEditingRunner(r); setShowRunnerForm(true); } }}>
                     <TableCell className="font-medium"><div className="flex items-center gap-2.5"><span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full border-[2.5px] text-[11px] font-bold" style={{ borderColor: team?.color || '#C9CFD8' }}>{(r.name || '?').split(' ').filter(Boolean).slice(0, 2).map((w) => w[0]).join('').toUpperCase()}</span><span>{r.name}</span></div></TableCell>
                     <TableCell className="font-mono text-xs text-[#5B6474]" title={r.device_id}>{shortId(r.device_id) || '—'}</TableCell>
                     <TableCell>{team && <span className="inline-flex items-center gap-1.5 text-sm"><span className="h-2.5 w-2.5 rounded-sm" style={{ backgroundColor: team.color }} />{team.name}</span>}</TableCell>
                       <TableCell><span className={`inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-xs font-semibold ${r.is_active ? 'bg-[#E7F6EC] text-[#15803D]' : 'bg-[#F3F5F8] text-[#5B6474]'}`}>● {r.is_active ? (en ? 'Active' : 'Activo') : (en ? 'Inactive' : 'Inactivo')}</span></TableCell>
+                    <TableCell><PairedSensors deviceId={r.device_id} states={pairedSensors} en={en} onOpen={() => openSensors(r.device_id, r.name)} /></TableCell>
                     <TableCell className="whitespace-nowrap">{sensorButton(r.device_id, r.name)}<Button variant="ghost" size="icon" onClick={() => { setEditingRunner(r); setShowRunnerForm(true); }}><Edit className="w-4"/></Button><Button variant="ghost" size="icon" onClick={() => handleDelete(Runner, r.id, en ? 'Delete runner?' : 'Eliminar corredor?')}><Trash2 className="w-4"/></Button></TableCell>
                 </TableRow>);})}</TableBody>
              </Table></div>
@@ -236,7 +241,7 @@ export default function RunnerManagement() {
                 </div>
             </div>
             <div className="max-h-[min(55vh,520px)] overflow-auto overscroll-contain"><Table>
-                <TableHeader><TableRow><TableHead>{en ? 'Name' : 'Nombre'}</TableHead><TableHead>IMEI</TableHead><TableHead>{en ? 'Runner' : 'Corredor'}</TableHead><TableHead>{en ? 'Status' : 'Estado'}</TableHead><TableHead>{en ? 'Battery' : 'Batería'}</TableHead><TableHead>{en ? 'Actions' : 'Acciones'}</TableHead></TableRow></TableHeader>
+                <TableHeader><TableRow><TableHead>{en ? 'Name' : 'Nombre'}</TableHead><TableHead>IMEI</TableHead><TableHead>{en ? 'Runner' : 'Corredor'}</TableHead><TableHead>{en ? 'Status' : 'Estado'}</TableHead><TableHead>{en ? 'Battery' : 'Batería'}</TableHead><TableHead>{en ? 'Sensors' : 'Sensores'}</TableHead><TableHead>{en ? 'Actions' : 'Acciones'}</TableHead></TableRow></TableHeader>
                 <TableBody>{visibleDevices.map(d => {
                     const runner = runners.find(r => r.id === d.runner_id);
                     const liveData = getLiveDataForDevice(d.device_imei);
@@ -246,6 +251,7 @@ export default function RunnerManagement() {
                         <TableCell>{runner?.name || 'N/A'}</TableCell>
                         <TableCell>{liveData ? <span className={`inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-xs font-semibold ${liveData.is_online ? 'bg-[#E7F6EC] text-[#15803D]' : 'bg-[#FDECEC] text-[#B42318]'}`}>● {liveData.is_online ? (en ? 'Online' : 'En línea') : 'Offline'}</span> : <span className="inline-flex rounded-full bg-[#F3F5F8] px-2.5 py-0.5 text-xs font-semibold text-[#5B6474]">N/A</span>}</TableCell>
                         <TableCell>{Number.isFinite(Number(liveData?.battery_level)) && liveData?.battery_level !== null ? (() => { const b = Math.max(0, Math.min(100, Number(liveData.battery_level))); const c = b >= 50 ? '#15803D' : b >= 20 ? '#B45309' : '#B42318'; return <span className="inline-flex items-center gap-2"><span className="h-1.5 w-11 rounded-full bg-[#EEF1F5]"><span className="block h-1.5 rounded-full" style={{ width: `${b}%`, backgroundColor: c }} /></span><span className="text-xs font-semibold tabular-nums">{b} %</span></span>; })() : <span className="text-xs text-slate-400">—</span>}</TableCell>
+                        <TableCell><PairedSensors deviceId={d.device_imei} states={pairedSensors} en={en} onOpen={() => openSensors(d.device_imei, runner?.name || d.device_name)} /></TableCell>
                         <TableCell className="whitespace-nowrap">{sensorButton(d.device_imei, runner?.name || d.device_name)}<Button variant="ghost" size="icon" onClick={() => { setEditingDevice(d); setShowDeviceForm(true); }}><Edit className="w-4"/></Button><Button variant="ghost" size="icon" onClick={() => handleDelete(GpsDevice, d.id, en ? 'Delete device?' : 'Eliminar dispositivo?')}><Trash2 className="w-4"/></Button></TableCell>
                     </TableRow>);
                 })}</TableBody>
@@ -296,7 +302,7 @@ export default function RunnerManagement() {
         {showRunnerForm && <RunnerForm runner={editingRunner} teams={teams} onSave={handleSaveRunner} onCancel={() => setShowRunnerForm(false)} />}
         {showTeamForm && <TeamForm team={editingTeam} onSave={handleSaveTeam} onCancel={() => setShowTeamForm(false)} allUsers={allUsers} />}
         {showDeviceForm && <GpsDeviceForm device={editingDevice} runners={runners} teams={teams} onSave={handleSaveDevice} onCancel={() => setShowDeviceForm(false)} />}
-        {sensorDialog && <SensorManagerDialog key={sensorDialog.deviceId} deviceId={sensorDialog.deviceId} title={sensorDialog.title} language={language} onClose={() => setSensorDialog(null)} />}
+        {sensorDialog && <SensorManagerDialog key={sensorDialog.deviceId} deviceId={sensorDialog.deviceId} title={sensorDialog.title} language={language} onClose={() => { setSensorDialog(null); setSensorRefresh((n) => n + 1); }} />}
         {showConfigGuide && <GpsConfigurationGuide onCancel={() => setShowConfigGuide(false)} language={language} />}
       </AnimatePresence>
     </div>

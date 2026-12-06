@@ -105,14 +105,22 @@ const PoiReferenceLabel = ({ viewBox, poi, poiType, onMarkerClick, yDomainMin, y
       <g transform={`translate(${x - markerOffset}, ${markerY})`}>
         {/* Restaurado: El icono directamente, sin recuadro */}
         {poiType?.icon_url ? (
-          <image
-            href={poiType.icon_url}
-            x="0"
-            y="0"
-            width={iconSize}
-            height={iconSize}
-            style={{ filter: 'drop-shadow(0 2px 3px rgba(0,0,0,0.3))' }}
-          />
+          <g style={{ filter: 'drop-shadow(0 2px 3px rgba(0,0,0,0.3))' }}>
+            {/* Recorte redondo: sin las esquinas del cuadrado de la imagen */}
+            <clipPath id={`poi-round-${poi.id}`}>
+              <circle cx={iconSize / 2} cy={iconSize / 2} r={iconSize / 2} />
+            </clipPath>
+            <circle cx={iconSize / 2} cy={iconSize / 2} r={iconSize / 2} fill="#fff" />
+            <image
+              href={poiType.icon_url}
+              x="0"
+              y="0"
+              width={iconSize}
+              height={iconSize}
+              preserveAspectRatio="xMidYMid slice"
+              clipPath={`url(#poi-round-${poi.id})`}
+            />
+          </g>
         ) : (
           <circle
             cx={iconSize / 2}

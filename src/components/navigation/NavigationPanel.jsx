@@ -100,7 +100,7 @@ export default function NavigationPanel({
                           <img 
                             src={getPoiIcon(poi.poi_type_id)} 
                             alt=""
-                            className="w-6 h-6 rounded"
+                            className="rounded-full object-cover bg-white w-6 h-6 rounded"
                           />
                         ) : (
                           <div 

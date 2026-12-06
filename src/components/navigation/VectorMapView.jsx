@@ -41,7 +41,8 @@ function imageMarker(url, size = 32) {
 }
 
 function poiMarker(poiType) {
-  if (poiType?.icon_url) return imageMarker(poiType.icon_url, 30);
+  // Iconos de POI redondos: se recortan en círculo (sin las esquinas del cuadrado).
+  if (poiType?.icon_url) return markerElement(`<img src="${poiType.icon_url}" alt="" style="width:30px;height:30px;display:block;border-radius:50%;object-fit:cover;background:#fff;box-shadow:0 1px 3px rgba(0,0,0,.35)" draggable="false"/>`);
   const color = poiType?.color || "#3b82f6";
   return markerElement(`<div style="width:16px;height:16px;border-radius:50%;background:${color};border:2px solid #fff;box-shadow:0 1px 3px rgba(0,0,0,.35)"></div>`);
 }

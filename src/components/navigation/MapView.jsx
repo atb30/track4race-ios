@@ -207,8 +207,10 @@ const createPoiLeafletIcon = (poiType) => {
 
   if (poiType.icon_url) {
     // Use image icon if available
-    return L.icon({
-      iconUrl: poiType.icon_url,
+    // Redondo: la imagen se recorta en círculo (sin esquinas blancas).
+    return L.divIcon({
+      html: `<img src="${poiType.icon_url}" alt="" style="width:28px;height:28px;display:block;border-radius:50%;object-fit:cover;background:#fff;box-shadow:0 1px 3px rgba(0,0,0,.35)" draggable="false"/>`,
+      className: '',
       iconSize: [28, 28],
       iconAnchor: [14, 28],
       popupAnchor: [0, -28],

@@ -145,6 +145,8 @@ export default function RunnerManagement() {
   const getLiveDataForDevice = (imei) => liveGpsData.find(d => d.device_imei === imei);
 
 
+  // IDs largos (L4R-…): principio y final, el completo al mantener/pasar el dedo.
+  const shortId = (id) => { const v = String(id || ''); return v.length > 18 ? `${v.slice(0, 9)}…${v.slice(-5)}` : v; };
   const initials = (name) => String(name || '?').split(/[\s-]+/).filter(Boolean).slice(0, 2).map((w) => w[0]).join('').toUpperCase();
   const searchBox = (value, onChange, placeholder) => (
     <label className="flex h-10 min-w-[180px] flex-1 items-center gap-2 rounded-xl border border-[#E3E7ED] bg-white px-3">
@@ -205,7 +207,7 @@ export default function RunnerManagement() {
                 <TableHeader><TableRow><TableHead>{en ? 'Name' : 'Nombre'}</TableHead><TableHead>{en ? 'Device' : 'Dispositivo'}</TableHead><TableHead>{en ? 'Team' : 'Equipo'}</TableHead><TableHead>{en ? 'Status' : 'Estado'}</TableHead><TableHead>{en ? 'Actions' : 'Acciones'}</TableHead></TableRow></TableHeader>
                 <TableBody>{visibleRunners.length === 0 && <TableRow><TableCell colSpan={5} className="py-10 text-center text-sm text-[#5B6474]">{en ? 'No runner matches the filters.' : 'Ningún corredor coincide con los filtros.'}</TableCell></TableRow>}{visibleRunners.map(r => { const team = teams.find(t=>t.id===r.team_id); return (<TableRow key={r.id} className="cursor-pointer" onClick={(e) => { if (!e.target.closest('button')) { setEditingRunner(r); setShowRunnerForm(true); } }}>
                     <TableCell className="font-medium"><div className="flex items-center gap-2.5"><span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full border-[2.5px] text-[11px] font-bold" style={{ borderColor: team?.color || '#C9CFD8' }}>{(r.name || '?').split(' ').filter(Boolean).slice(0, 2).map((w) => w[0]).join('').toUpperCase()}</span><span>{r.name}</span></div></TableCell>
-                    <TableCell className="font-mono">{r.device_id}</TableCell>
+                    <TableCell className="font-mono text-xs text-[#5B6474]" title={r.device_id}>{shortId(r.device_id) || '—'}</TableCell>
                     <TableCell>{team && <span className="inline-flex items-center gap-1.5 text-sm"><span className="h-2.5 w-2.5 rounded-sm" style={{ backgroundColor: team.color }} />{team.name}</span>}</TableCell>
                       <TableCell><span className={`inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-xs font-semibold ${r.is_active ? 'bg-[#E7F6EC] text-[#15803D]' : 'bg-[#F3F5F8] text-[#5B6474]'}`}>● {r.is_active ? (en ? 'Active' : 'Activo') : (en ? 'Inactive' : 'Inactivo')}</span></TableCell>
                     <TableCell><Button variant="ghost" size="icon" onClick={() => { setEditingRunner(r); setShowRunnerForm(true); }}><Edit className="w-4"/></Button><Button variant="ghost" size="icon" onClick={() => handleDelete(Runner, r.id, en ? 'Delete runner?' : 'Eliminar corredor?')}><Trash2 className="w-4"/></Button></TableCell>
@@ -234,7 +236,7 @@ export default function RunnerManagement() {
                     const liveData = getLiveDataForDevice(d.device_imei);
                     return (<TableRow key={d.id}>
                         <TableCell className="font-medium">{d.device_name}</TableCell>
-                        <TableCell className="font-mono">{d.device_imei}</TableCell>
+                        <TableCell className="font-mono text-xs text-[#5B6474]" title={d.device_imei}>{shortId(d.device_imei)}</TableCell>
                         <TableCell>{runner?.name || 'N/A'}</TableCell>
                         <TableCell>{liveData ? <span className={`inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-xs font-semibold ${liveData.is_online ? 'bg-[#E7F6EC] text-[#15803D]' : 'bg-[#FDECEC] text-[#B42318]'}`}>● {liveData.is_online ? (en ? 'Online' : 'En línea') : 'Offline'}</span> : <span className="inline-flex rounded-full bg-[#F3F5F8] px-2.5 py-0.5 text-xs font-semibold text-[#5B6474]">N/A</span>}</TableCell>
                         <TableCell>{Number.isFinite(Number(liveData?.battery_level)) && liveData?.battery_level !== null ? (() => { const b = Math.max(0, Math.min(100, Number(liveData.battery_level))); const c = b >= 50 ? '#15803D' : b >= 20 ? '#B45309' : '#B42318'; return <span className="inline-flex items-center gap-2"><span className="h-1.5 w-11 rounded-full bg-[#EEF1F5]"><span className="block h-1.5 rounded-full" style={{ width: `${b}%`, backgroundColor: c }} /></span><span className="text-xs font-semibold tabular-nums">{b} %</span></span>; })() : <span className="text-xs text-slate-400">—</span>}</TableCell>

@@ -1,9 +1,10 @@
+import { applyRoundaboutExits, computeRoundaboutExits } from './roundaboutExits.mjs';
 import crypto from 'node:crypto';
 import fs from 'node:fs';
 import http from 'node:http';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { applyRoundaboutExits, computeRoundaboutExits } from './roundaboutExits.mjs';
+import { handleLocation4RaceFunction } from './location4race.mjs';
 import { TraccarLive } from './liveTraccar.mjs';
 import { ActiveRoutes, SseHub, buildLookups, filterForUser, historyRecord, mapRunner, telemetryNumber } from './liveRunners.mjs';
 import { RunnerHistory } from './runnerHistory.mjs';
@@ -127,22 +128,6 @@ function sendFile(res, file) {
   res.writeHead(200, { 'Content-Type': types[extension] || 'application/octet-stream' });
   fs.createReadStream(file).pipe(res);
 }
-function sendRangeFile(req, res, file) {
-  const stat = fs.statSync(file);
-  const range = req.headers.range;
-  if (!range) {
-    res.writeHead(200, { 'Content-Type': 'application/vnd.pmtiles', 'Content-Length': stat.size, 'Accept-Ranges': 'bytes', 'Cache-Control': 'public, max-age=86400' });
-    return fs.createReadStream(file).pipe(res);
-  }
-  const match = range.match(/^bytes=(\d+)-(\d*)$/);
-  if (!match) { res.writeHead(416, { 'Content-Range': `bytes */${stat.size}` }); return res.end(); }
-  const start = Number(match[1]);
-  const end = match[2] ? Math.min(Number(match[2]), stat.size - 1) : stat.size - 1;
-  if (start >= stat.size || end < start) { res.writeHead(416, { 'Content-Range': `bytes */${stat.size}` }); return res.end(); }
-  res.writeHead(206, { 'Content-Type': 'application/vnd.pmtiles', 'Content-Length': end - start + 1, 'Content-Range': `bytes ${start}-${end}/${stat.size}`, 'Accept-Ranges': 'bytes', 'Cache-Control': 'public, max-age=86400' });
-  return fs.createReadStream(file, { start, end }).pipe(res);
-}
-// --- Utilidades de traza para Valhalla ---------------------------------------
 function metersBetween(a, b) {
   const toRad = (v) => v * Math.PI / 180;
   const dLat = toRad(b.lat - a.lat), dLon = toRad(b.lon - a.lon);
@@ -252,6 +237,7 @@ function liveRunnersStream(req, res, url) {
 
 async function entityApi(req, res, user, entity, action) {
   if (!entities.includes(entity)) return json(res, 404, { error: 'Entidad desconocida' });
+  if (entity === 'GpsDevice' && ['create', 'update', 'delete'].includes(action)) assertAdmin(user);
   const input = await body(req); const db = readDb(); const collection = db[entity];
   if (action === 'list') {
     const source = entity === 'RunnerLocation' ? await runnerHistory.readAll() : collection;
@@ -335,7 +321,7 @@ async function functionsApi(req, res, user, name) {
     // del mapa (rotondas con su número de salida).
     const shape = resampleShape(points, 8);
     // Tramos de ~6 km: así un trozo de carrera en contrasentido solo afecta a
-    // su tramo y el resto conserva el ajuste normal.
+    // su tramo y el resto conserva el recuento normal de salidas.
     const chunks = splitShape(shape, 6000, 1500);
     // Cada tramo se pide primero con las normas de circulación (cuenta bien las
     // salidas de las rotondas). Si la carrera va en contrasentido o por calles
@@ -394,6 +380,10 @@ async function functionsApi(req, res, user, name) {
     }
   }
 
+  if (name === 'saveLocation4RaceDevice') {
+    const result = await handleLocation4RaceFunction({ name, input: await body(req), user, readDb, writeDb });
+    if (result.handled) return json(res, result.status, result.body);
+  }
   if (name === 'getGoogleMapsApiKey') {
     const apiKey = process.env.GOOGLE_MAPS_API_KEY;
     return apiKey ? json(res, 200, { apiKey }) : json(res, 503, { error: 'GOOGLE_MAPS_API_KEY no configurada' });
@@ -469,14 +459,6 @@ const server = http.createServer(async (req, res) => {
       res.setHeader('Access-Control-Allow-Headers', 'Content-Type, Authorization');
     }
     if (req.method === 'OPTIONS') { res.writeHead(204); return res.end(); }
-
-    const offlineMap = url.pathname.match(/^\/offline-maps\/([a-z0-9_-]+\.pmtiles)$/i);
-    if (req.method === 'GET' && offlineMap) {
-      const mapRoot = path.resolve(process.env.OFFLINE_MAP_DIR || path.join(root, 'offline-maps'));
-      const file = path.resolve(mapRoot, offlineMap[1]);
-      if (!file.startsWith(`${mapRoot}${path.sep}`) || !fs.existsSync(file)) return json(res, 404, { error: 'Mapa offline no disponible' });
-      return sendRangeFile(req, res, file);
-    }
 
     if (req.method === 'GET' && url.pathname === '/health') return json(res, 200, { status: 'ok' });
     if (req.method === 'POST' && url.pathname === '/api/auth/login') {

@@ -325,8 +325,11 @@ export default function ElevationProfile({
     };
   });
 
-  const maxElevation = gpxTrack.max_elevation;
-  const minElevation = gpxTrack.min_elevation;
+  // Altitudes reales del trazado (las guardadas en la ruta pueden no coincidir).
+  let minEle = Infinity, maxEle = -Infinity;
+  for (const p of data) { const e = Number(p.elevation); if (Number.isFinite(e)) { if (e < minEle) minEle = e; if (e > maxEle) maxEle = e; } }
+  const maxElevation = Number.isFinite(maxEle) ? maxEle : Number(gpxTrack.max_elevation) || 0;
+  const minElevation = Number.isFinite(minEle) ? minEle : Number(gpxTrack.min_elevation) || 0;
   const elevationRange = maxElevation - minElevation;
 
   // SISTEMA ADAPTATIVO DE PADDING SEGÚN EL DESNIVEL
@@ -352,8 +355,12 @@ export default function ElevationProfile({
   const verticalPadding = calculateAdaptivePadding(elevationRange);
   const iconMargin = 30; // Espacio extra para los iconos de POIs
 
-  const yDomainMin = minElevation - verticalPadding;
-  const yDomainMax = maxElevation + verticalPadding + iconMargin;
+  // El perfil se apoya abajo: nada de franja vacía ni cotas por debajo del
+  // punto más bajo (y nunca negativas). El margen adaptativo se pasa arriba,
+  // así la escala vertical (lo "aplanado" del perfil) no cambia.
+  const bottomPad = Math.min(verticalPadding, Math.max(2, elevationRange * 0.04));
+  const yDomainMin = Math.max(0, minElevation - bottomPad);
+  const yDomainMax = maxElevation + verticalPadding * 2 + iconMargin - (minElevation - yDomainMin);
 
   // Altura del área de dibujo del gráfico (altura total - márgenes superior/inferior)
   // h-48 = 192px es la altura total del ResponsiveContainer

@@ -390,12 +390,6 @@ export default function UserManagement() {
         </div>
       </div>
 
-      <Alert className="mb-5 rounded-2xl bg-[#F1F6FD] border-[#C9D8EF]">
-        <Info className="h-4 w-4 text-[#0F3D7A]" />
-        <AlertDescription className="text-[#0F3D7A]">
-          <strong>{en ? 'Note:' : 'Nota:'}</strong> {en ? 'To add users, go to Dashboard → Users → Invite User in the Base44 console.' : 'Para añadir nuevos usuarios, ve al Dashboard → Users → Invite User en la consola de base44.'}
-        </AlertDescription>
-      </Alert>
 
       {/* Dos columnas: usuarios a la izquierda, permisos a la derecha */}
       <div className="grid gap-5 md:grid-cols-[minmax(0,340px)_minmax(0,1fr)] lg:grid-cols-[minmax(0,400px)_minmax(0,1fr)] md:items-start">

@@ -24,8 +24,8 @@ function ensureOfflineProtocol() {
 // pueblos y puntos se quedan horizontales y los de las calles siguen la vía.
 export const VECTOR_STYLE_URL = "https://tiles.openfreemap.org/styles/liberty";
 
-const START_ICON = "https://qtrypzzcjebvfcihiynt.supabase.co/storage/v1/object/public/base44-prod/public/547c0e081_salida.png";
-const FINISH_ICON = "https://qtrypzzcjebvfcihiynt.supabase.co/storage/v1/object/public/base44-prod/public/606446fa4_llegada.png";
+export const START_ICON = "https://qtrypzzcjebvfcihiynt.supabase.co/storage/v1/object/public/base44-prod/public/547c0e081_salida.png";
+export const FINISH_ICON = "https://qtrypzzcjebvfcihiynt.supabase.co/storage/v1/object/public/base44-prod/public/606446fa4_llegada.png";
 
 const escapeHtml = (value) => String(value ?? "").replace(/[<>&"']/g, "");
 

@@ -5,6 +5,7 @@ import http from 'node:http';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { handleLocation4RaceFunction } from './location4race.mjs';
+import { handleRoutePlannerFunction } from './routePlanner.mjs';
 import { TraccarLive } from './liveTraccar.mjs';
 import { ActiveRoutes, SseHub, buildLookups, filterForUser, historyRecord, mapRunner, telemetryNumber } from './liveRunners.mjs';
 import { RunnerHistory } from './runnerHistory.mjs';
@@ -317,6 +318,11 @@ async function functionsApi(req, res, user, name) {
     const created = await fetch(`${baseUrl}/api/devices`, { method: 'POST', headers, body: JSON.stringify({ name: deviceName || normalizedId, uniqueId: normalizedId, category }) });
     if (!created.ok) return json(res, 502, { error: `No se puede crear el dispositivo Traccar (${created.status})`, detail: await created.text() });
     return json(res, 200, { created: true, device: await created.json() });
+  }
+  if (name === 'planRoute' || name === 'snapRouteToMap') {
+    // Crear / editar rutas (planificador tipo plotaroute): ver routePlanner.mjs.
+    const result = await handleRoutePlannerFunction({ name, input: await body(req), valhallaUrl: process.env.VALHALLA_URL });
+    return json(res, result.status, result.body);
   }
   if (name === 'getValhallaRoute') {
     const valhallaUrl = String(process.env.VALHALLA_URL || 'http://valhalla:8002').replace(/\/$/, '');

@@ -3,7 +3,7 @@ import { GpxTrack, User } from "@/entities/all"; import { base44 } from "@/api/b
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
-import { Search, Route, Play, Trash2, Mountain, MapPin, Clock, TrendingUp, ArrowLeft, Users, Plus, Lock, Upload, Loader2, UserCircle } from "lucide-react";
+import { Search, Route, Play, Trash2, Mountain, MapPin, Clock, TrendingUp, ArrowLeft, Users, Plus, Lock, Upload, Loader2, UserCircle, PenLine, Pencil } from "lucide-react";
 import { motion, AnimatePresence } from "framer-motion";
 import { format } from "date-fns";
 import { Link } from "react-router-dom";
@@ -448,8 +448,16 @@ export default function Routes() {
             />
           </label>
           {canUploadRoutes && (
-            <Link to={createPageUrl("UploadGpxPage")}>
+            <Link to={createPageUrl("RoutePlanner")}>
               <Button className="h-10 bg-[#0F3D7A] hover:bg-[#0B2F5E]">
+                <PenLine className="w-4 h-4 mr-2" />
+                {en ? 'Create route' : 'Crear ruta'}
+              </Button>
+            </Link>
+          )}
+          {canUploadRoutes && (
+            <Link to={createPageUrl("UploadGpxPage")}>
+              <Button variant="outline" className="h-10 border-[#E3E7ED] text-[#0F3D7A]">
                 <Plus className="w-4 h-4 mr-2" />
                 {en ? 'Upload GPX route' : 'Subir ruta GPX'}
               </Button>
@@ -494,14 +502,22 @@ export default function Routes() {
                   {t.noSaved}
                 </h3>
                 <p className="text-slate-500 mb-6 text-sm sm:text-base">
-                  Sube tu primer archivo GPX para comenzar la navegación
+                  {en ? "Create a route on the map or upload a GPX file to start" : "Crea una ruta en el mapa o sube un archivo GPX para empezar"}
                 </p>
-                <Link to={createPageUrl("UploadGpxPage")}>
-                  <Button className="bg-[#0F3D7A] hover:bg-[#0B2F5E]">
-                    <Upload className="w-4 h-4 mr-2" />
-                    {t.firstGpx}
-                  </Button>
-                </Link>
+                <div className="flex flex-wrap justify-center gap-2">
+                  <Link to={createPageUrl("RoutePlanner")}>
+                    <Button className="bg-[#0F3D7A] hover:bg-[#0B2F5E]">
+                      <PenLine className="w-4 h-4 mr-2" />
+                      {en ? 'Create route on the map' : 'Crear ruta en el mapa'}
+                    </Button>
+                  </Link>
+                  <Link to={createPageUrl("UploadGpxPage")}>
+                    <Button variant="outline" className="border-[#E3E7ED] text-[#0F3D7A]">
+                      <Upload className="w-4 h-4 mr-2" />
+                      {t.firstGpx}
+                    </Button>
+                  </Link>
+                </div>
               </>
             ) : (
               <>
@@ -660,6 +676,20 @@ export default function Routes() {
                             </>
                           )}
                         </Button>
+
+                        {/* Editar la ruta en el planificador (propietario o admin) */}
+                        {((isOwner && canUploadRoutes) || userRole === 'admin') && (
+                          <Link to={createPageUrl(`RoutePlanner?routeId=${route.id}`)} className="shrink-0" title={en ? 'Edit route' : 'Editar ruta'}>
+                            <Button
+                              size="sm"
+                              variant="outline"
+                              className="w-9 px-0 text-[#0F3D7A] border-[#E3E7ED] hover:bg-[#F3F5F8]"
+                              disabled={isActivating}
+                            >
+                              <Pencil className="w-4 h-4" />
+                            </Button>
+                          </Link>
+                        )}
 
                         {/* POIs: un solo botón para propietario o admin */}
                         {((isOwner && canUploadRoutes) || userRole === 'admin') && (

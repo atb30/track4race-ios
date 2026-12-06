@@ -8,6 +8,7 @@ import CompanionTracking from './pages/CompanionTracking';
 import GpsDeviceManagement from './pages/GpsDeviceManagement';
 import RoutePoiManagement from './pages/RoutePoiManagement';
 import AppSettings from './pages/AppSettings';
+import RoutePlanner from './pages/RoutePlanner';
 import __Layout from './Layout.jsx';
 
 
@@ -22,6 +23,7 @@ export const PAGES = {
     "GpsDeviceManagement": GpsDeviceManagement,
     "RoutePoiManagement": RoutePoiManagement,
     "AppSettings": AppSettings,
+    "RoutePlanner": RoutePlanner,
 }
 
 export const pagesConfig = {

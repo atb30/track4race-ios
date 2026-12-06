@@ -113,6 +113,31 @@ function circleFeature(lat, lng, radiusKm) {
 
 const EMPTY_FC = { type: "FeatureCollection", features: [] };
 
+// Edificios en 3D (solo se ven con el mapa inclinado). Si el estilo ya trae
+// una capa de extrusión, se usa esa; si no, se crea con la capa "building" de
+// OpenMapTiles (altura render_height).
+const BUILDINGS_3D = "t4r-buildings-3d";
+function addBuildings3d(map) {
+  const style = map.getStyle();
+  const existing = (style.layers || []).find((layer) => layer.type === "fill-extrusion");
+  if (existing) { map.__t4rBuildingLayer = existing.id; return; }
+  const sourceId = Object.keys(style.sources || {}).find((id) => style.sources[id].type === "vector");
+  if (!sourceId) return;
+  try {
+    map.addLayer({
+      id: BUILDINGS_3D, type: "fill-extrusion", source: sourceId, "source-layer": "building", minzoom: 14,
+      layout: { visibility: "none" },
+      paint: {
+        "fill-extrusion-color": "#e0dbd2",
+        "fill-extrusion-height": ["coalesce", ["get", "render_height"], 8],
+        "fill-extrusion-base": ["coalesce", ["get", "render_min_height"], 0],
+        "fill-extrusion-opacity": 0.85,
+      },
+    }, map.getLayer("t4r-route-casing") ? "t4r-route-casing" : undefined);
+    map.__t4rBuildingLayer = BUILDINGS_3D;
+  } catch { /* el estilo no tiene capa de edificios */ }
+}
+
 // Adaptador con los métodos de Leaflet que usa la página (zoom, centrar,
 // conversión de coordenadas para el muñeco de Street View).
 function leafletLikeAdapter(map) {
@@ -151,6 +176,7 @@ export default function VectorMapView({
   onMapVisible,
   onStreetViewOpen,
   profileVisible = true,
+  viewMode = "2d",
 }) {
   const containerRef = useRef(null);
   const mapRef = useRef(null);
@@ -194,8 +220,9 @@ export default function VectorMapView({
         attributionControl: { compact: true },
         dragRotate: false,
         pitchWithRotate: false,
-        touchPitch: false,
-        maxPitch: 0,
+        // 3D: inclinación con el botón 2D/3D o con dos dedos.
+        touchPitch: true,
+        maxPitch: 70,
       });
       map.touchZoomRotate.disableRotation();
       mapRef.current = map;
@@ -206,11 +233,13 @@ export default function VectorMapView({
       };
       map.on("dragstart", userMoved);
       map.on("zoomstart", userMoved);
+      map.on("pitchstart", userMoved);
       // Al terminar cada gesto se reinicia la cuenta para volver a seguirte.
       map.on("moveend", userMoved);
 
       map.on("load", () => {
         if (!map.hasImage("t4r-arrow")) map.addImage("t4r-arrow", arrowImage(), { pixelRatio: 2 });
+        addBuildings3d(map);
         setReady(true);
         callbacksRef.current.onMapReady?.(leafletLikeAdapter(map));
         map.once("idle", () => callbacksRef.current.onMapVisible?.());
@@ -474,8 +503,17 @@ export default function VectorMapView({
     const map = mapRef.current;
     if (!ready || !map) return;
     const orientationChanged = lastOrientationRef.current.mode !== mapOrientation
-      || (mapOrientation === "manual" && lastOrientationRef.current.manual !== manualRotation);
-    lastOrientationRef.current = { mode: mapOrientation, manual: manualRotation };
+      || (mapOrientation === "manual" && lastOrientationRef.current.manual !== manualRotation)
+      || lastOrientationRef.current.view !== viewMode;
+    lastOrientationRef.current = { mode: mapOrientation, manual: manualRotation, view: viewMode };
+    // 3D: mapa inclinado y tu posición en la parte de abajo para ver más
+    // carretera por delante. 2D: vista desde arriba con tu posición en el centro.
+    const is3d = viewMode === "3d";
+    const height = map.getContainer().clientHeight || 600;
+    const pitch = is3d ? 55 : 0;
+    const padding = is3d ? { top: Math.round(height * 0.38), bottom: 0, left: 0, right: 0 } : { top: 0, bottom: 0, left: 0, right: 0 };
+    const buildingLayer = map.__t4rBuildingLayer;
+    if (buildingLayer === BUILDINGS_3D && map.getLayer(BUILDINGS_3D)) map.setLayoutProperty(BUILDINGS_3D, "visibility", is3d ? "visible" : "none");
 
     let bearing = 0;
     if (mapOrientation === "heading-up") {
@@ -494,12 +532,12 @@ export default function VectorMapView({
     // usuario mientras lo arrastra o amplía. Solo se aplica el cambio de modo.
     if (!following && !orientationChanged) return;
     if (!following && map.isMoving()) return;
-    const options = { bearing, duration: 600, easing: (t) => t };
+    const options = { bearing, pitch, padding, duration: orientationChanged ? 900 : 600, easing: (t) => t };
     if (following) options.center = [Number(currentPosition.lng), Number(currentPosition.lat)];
     programmaticMoveRef.current = true;
     map.once("moveend", () => { programmaticMoveRef.current = false; });
     map.easeTo(options);
-  }, [ready, followUser, mapOrientation, manualRotation, currentPosition, speedKmh, waypoints]);
+  }, [ready, followUser, mapOrientation, manualRotation, currentPosition, speedKmh, waypoints, viewMode]);
 
   // --- Muñequito de Street View ---------------------------------------------
   // Mismo sistema que en el mapa de Google: se arrastra, se marca el punto del

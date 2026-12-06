@@ -517,6 +517,17 @@ export default function Navigation() {
   const [mapType, setMapTypeState] = useState(() => {
     try { return localStorage.getItem('track4race:map-type') || 'vector'; } catch { return 'vector'; }
   }); // 'google', 'satellite', 'hybrid', 'terrain', 'street', 'vector'
+  // Vista 2D / 3D del mapa de calles (se recuerda).
+  const [mapViewMode, setMapViewMode] = useState(() => {
+    try { return localStorage.getItem('track4race:map-view') === '3d' ? '3d' : '2d'; } catch { return '2d'; }
+  });
+  const toggleMapViewMode = useCallback(() => {
+    setMapViewMode((mode) => {
+      const next = mode === '3d' ? '2d' : '3d';
+      try { localStorage.setItem('track4race:map-view', next); } catch { /* sin almacenamiento */ }
+      return next;
+    });
+  }, []);
   const setMapType = useCallback((value) => {
     setMapTypeState(value);
     try { localStorage.setItem('track4race:map-type', value); } catch { /* almacenamiento no disponible */ }
@@ -2580,6 +2591,19 @@ export default function Navigation() {
               <Minus className="w-3 h-3 sm:w-5 sm:h-5" />
             </Button>
 
+            {/* 2D / 3D (solo en el mapa de calles) */}
+            {(mapType === 'vector' || !isNetworkOnline) && (
+              <Button
+                variant="ghost"
+                size="icon"
+                onClick={toggleMapViewMode}
+                className={`h-7 w-7 sm:h-10 sm:w-10 rounded-full backdrop-blur-sm shadow-lg border text-[10px] sm:text-xs font-bold ${mapViewMode === '3d' ? 'bg-blue-600 text-white border-blue-600 hover:bg-blue-700' : 'bg-white/90 text-slate-700 border-slate-200 hover:bg-white'}`}
+                title={mapViewMode === '3d' ? (language === 'en' ? 'Switch to 2D' : 'Cambiar a 2D') : (language === 'en' ? 'Switch to 3D' : 'Cambiar a 3D')}
+              >
+                {mapViewMode === '3d' ? '2D' : '3D'}
+              </Button>
+            )}
+
             {/* Manual Rotation Controls - SMALLER */}
             <div className="flex flex-col gap-1 bg-white/90 backdrop-blur-sm rounded-full p-0.5 shadow-lg border border-slate-200">
               <Button
@@ -2670,6 +2694,7 @@ export default function Navigation() {
                 onMapVisible={() => setVisibleTrackId(activeTrack.id)}
                 onStreetViewOpen={setStreetViewPosition}
                 profileVisible={showElevationProfile}
+                viewMode={mapViewMode}
               />
             </div>
           ) : (

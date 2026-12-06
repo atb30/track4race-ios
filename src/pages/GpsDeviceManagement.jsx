@@ -187,11 +187,11 @@ export default function GpsDeviceManagement() {
   }
 
   return (
-    <div className="max-w-7xl mx-auto px-4 sm:px-6">
+    <div className="max-w-7xl mx-auto px-4 sm:px-6 py-5 sm:py-6">
       <div className="mb-6 sm:mb-8 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div>
           <h1 className="text-2xl sm:text-3xl font-bold text-slate-800 flex items-center gap-3 mb-2">
-            <Smartphone className="w-6 sm:w-8 h-6 sm:h-8 text-green-600" />
+            <Smartphone className="w-6 sm:w-8 h-6 sm:h-8 text-[#0F3D7A]" />
             {en ? 'ST-903 GPS Devices' : 'Dispositivos GPS ST-903'}
           </h1>
           <p className="text-slate-500 text-sm sm:text-base">
@@ -207,7 +207,7 @@ export default function GpsDeviceManagement() {
       </div>
 
       <Tabs defaultValue={defaultTab}>
-        <TabsList className="grid grid-cols-2 w-full sm:w-80 mb-6 bg-slate-200">
+        <TabsList className="grid grid-cols-2 w-full sm:w-80 mb-4">
           <TabsTrigger value="devices" className="flex items-center gap-2 text-xs sm:text-sm">
             <Smartphone className="w-4 h-4" />
             <span className="hidden sm:inline">{en ? 'Devices' : 'Dispositivos'}</span>
@@ -221,8 +221,8 @@ export default function GpsDeviceManagement() {
         </TabsList>
 
         <TabsContent value="devices">
-          <div className="bg-white rounded-lg border border-slate-200 overflow-hidden">
-            <div className="p-4 flex flex-col sm:flex-row sm:justify-between sm:items-center gap-4 border-b border-slate-200">
+          <div className="bg-white rounded-2xl border border-[#E3E7ED] overflow-hidden">
+            <div className="p-4 flex flex-col sm:flex-row sm:justify-between sm:items-center gap-4 border-b border-[#EEF1F5]">
               <h2 className="text-base sm:text-lg font-semibold text-slate-700">
                 {devices.length} {en ? 'Registered GPS Devices' : 'Dispositivos GPS Registrados'}
               </h2>
@@ -231,7 +231,7 @@ export default function GpsDeviceManagement() {
                   setEditingDevice(null);
                   setShowDeviceForm(true);
                 }}
-                className="bg-green-600 hover:bg-green-700 w-full sm:w-auto"
+                className="bg-[#0F3D7A] hover:bg-[#0B2F5E] text-white w-full sm:w-auto"
                 size="sm"
               >
                 <Plus className="w-4 h-4 mr-2" />
@@ -272,7 +272,7 @@ export default function GpsDeviceManagement() {
                           <Button
                             variant="ghost"
                             size="icon"
-                            className="h-8 w-8 text-slate-500 hover:text-blue-500"
+                            className="h-8 w-8 text-slate-500 hover:text-[#0F3D7A]"
                             onClick={() => {
                               setSelectedDevice({ ...device, runner_name: getRunnerName(device.runner_id) });
                               setShowConfigGuide(true);
@@ -283,7 +283,7 @@ export default function GpsDeviceManagement() {
                           <Button
                             variant="ghost"
                             size="icon"
-                            className="h-8 w-8 text-slate-500 hover:text-blue-500"
+                            className="h-8 w-8 text-slate-500 hover:text-[#0F3D7A]"
                             onClick={() => {
                               setEditingDevice(device);
                               setShowDeviceForm(true);
@@ -311,7 +311,7 @@ export default function GpsDeviceManagement() {
             <div className="hidden sm:block max-h-[min(65vh,620px)] overflow-auto overscroll-contain">
               <Table>
                 <TableHeader>
-                  <TableRow className="border-slate-200 hover:bg-slate-50">
+                  <TableRow className="border-[#EEF1F5] hover:bg-slate-50">
                     <TableHead className="text-slate-600">{en ? 'Device' : 'Dispositivo'}</TableHead>
                     <TableHead className="text-slate-600">IMEI</TableHead>
                     <TableHead className="text-slate-600">{en ? 'Runner' : 'Corredor'}</TableHead>
@@ -323,7 +323,7 @@ export default function GpsDeviceManagement() {
                 </TableHeader>
                 <TableBody>
                   {devices.map((device) => (
-                    <TableRow key={device.id} className="border-slate-200 hover:bg-slate-50">
+                    <TableRow key={device.id} className="border-[#EEF1F5] hover:bg-slate-50">
                       <TableCell className="font-medium text-slate-800">{device.device_name}</TableCell>
                       <TableCell className="font-mono text-sm text-slate-600">{device.device_imei}</TableCell>
                       <TableCell className="text-slate-600">{getRunnerName(device.runner_id)}</TableCell>
@@ -362,7 +362,7 @@ export default function GpsDeviceManagement() {
                           <Button
                             variant="ghost"
                             size="icon"
-                            className="h-8 w-8 text-slate-500 hover:text-blue-500"
+                            className="h-8 w-8 text-slate-500 hover:text-[#0F3D7A]"
                             onClick={() => {
                               setEditingDevice(device);
                               setShowDeviceForm(true);
@@ -462,7 +462,7 @@ export default function GpsDeviceManagement() {
               className="w-full max-w-2xl max-h-[90vh] overflow-y-auto"
             >
               <div className="bg-white rounded-lg">
-                <div className="p-4 border-b border-slate-200 flex items-center justify-between">
+                <div className="p-4 border-b border-[#EEF1F5] flex items-center justify-between">
                   <h3 className="text-lg font-semibold text-slate-800">
                     {en ? 'Configuration' : 'Configuración'}: {selectedDevice.device_name}
                   </h3>

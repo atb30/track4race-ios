@@ -217,18 +217,18 @@ export default function CompanionTracking() {
   }
 
   return (
-    <div className="h-screen flex flex-col bg-slate-50">
-      <header className="bg-white border-b border-slate-200 px-4 sm:px-6 py-3">
+    <div className="h-screen flex flex-col bg-[#F3F5F8]">
+      <header className="bg-white border-b border-[#E3E7ED] px-4 sm:px-6 py-3">
         <div className="flex items-center justify-between">
           <div className="flex items-center gap-4">
             <h1 className="text-xl font-bold text-slate-800 flex items-center gap-3"><Satellite className="w-6 h-6 text-[#0F3D7A]" />{en ? 'GPS Tracking' : 'Seguimiento GPS'}</h1>
             <Badge variant="secondary">{filteredRunners.length} dispositivos</Badge>
             {summaryInfo && userRole === 'admin' && (
               <div className="flex gap-2">
-                <Badge variant="outline" className="text-xs">🟢 {summaryInfo.onlineDevices} en línea</Badge>
-                <Badge variant="outline" className="text-xs">📡 {summaryInfo.matched_app_devices}/{summaryInfo.total_traccar_devices} sincronizados</Badge>
-                <Badge variant="outline" className="text-xs">🔄 {summaryInfo.devices_with_fresh_positions} con posición fresca</Badge>
-                {lastUpdateTime && <Badge variant="outline" className="text-xs">🕐 {lastUpdateTime.toLocaleTimeString()}</Badge>}
+                <Badge variant="outline" className="text-xs border-transparent bg-[#E7F6EC] text-[#15803D]">● {summaryInfo.onlineDevices} en línea</Badge>
+                <Badge variant="outline" className="text-xs border-transparent bg-[#E3ECF8] text-[#0F3D7A]">{summaryInfo.matched_app_devices}/{summaryInfo.total_traccar_devices} sincronizados</Badge>
+                <Badge variant="outline" className="text-xs border-transparent bg-[#F3F5F8] text-[#374151]">{summaryInfo.devices_with_fresh_positions} con posición fresca</Badge>
+                {lastUpdateTime && <Badge variant="outline" className="text-xs border-transparent bg-[#F3F5F8] text-[#374151]">{lastUpdateTime.toLocaleTimeString()}</Badge>}
               </div>
             )}
           </div>
@@ -246,9 +246,9 @@ export default function CompanionTracking() {
         </div>
       </header>
 
-      <main className="flex-1 flex overflow-hidden">
-        <div className="w-1/3 max-w-sm border-r border-slate-200 bg-white flex flex-col">
-          <div className="p-4 border-b border-slate-200 space-y-3">
+      <main className="flex-1 flex flex-row-reverse overflow-hidden">
+        <div className="w-1/3 max-w-sm border-l border-[#E3E7ED] bg-white flex flex-col">
+          <div className="p-4 border-b border-[#EEF1F5] space-y-3">
             <h2 className="font-semibold flex items-center gap-2"><Users className="w-5 h-5"/>{en ? 'GPS Devices' : 'Dispositivos GPS'}</h2>
             <div className="flex items-center gap-2">
               <Label className="text-sm text-slate-600 flex-shrink-0 flex items-center gap-1"><Filter className="w-3 h-3"/>{en ? 'Filter by team:' : 'Filtrar por equipo:'}</Label>

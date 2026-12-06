@@ -18,6 +18,52 @@ import {
 import { Badge } from "@/components/ui/badge";
 import LoadingScreen from "../components/common/LoadingScreen";
 import AppLogo from "../components/common/AppLogo"; // Added AppLogo
+import PoiIcon from "../components/pois/PoiIcon";
+
+
+// Perfil de la ruta con los POIs marcados (tema Track4Race).
+function RoutePoiProfile({ waypoints, pois, poiTypes }) {
+  const data = React.useMemo(() => {
+    const list = Array.isArray(waypoints) ? waypoints.filter((p) => Number.isFinite(Number(p?.elevation)) && Number.isFinite(Number(p?.distance))) : [];
+    if (list.length < 2) return null;
+    const step = Math.max(1, Math.floor(list.length / 200));
+    const sampled = list.filter((_, i) => i % step === 0);
+    const total = Number(list[list.length - 1].distance) || 1;
+    const elevations = sampled.map((p) => Number(p.elevation));
+    const min = Math.min(...elevations), max = Math.max(...elevations);
+    const range = Math.max(1, max - min);
+    const x = (km) => (km / total) * 1000;
+    const y = (ele) => 92 - ((ele - min) / range) * 80;
+    const line = sampled.map((p, i) => `${i ? 'L' : 'M'}${x(Number(p.distance)).toFixed(1)} ${y(Number(p.elevation)).toFixed(1)}`).join(' ');
+    return { line, total, x };
+  }, [waypoints]);
+  if (!data) return null;
+  return (
+    <div className="mb-4 rounded-2xl border border-[#E3E7ED] bg-white px-4 pb-2 pt-3">
+      <div className="relative">
+        <svg viewBox="0 0 1000 100" preserveAspectRatio="none" className="block h-24 w-full" aria-hidden="true">
+          <path d={`${data.line} L1000 100 L0 100 Z`} fill="#1E5BB8" fillOpacity="0.14" />
+          <path d={data.line} fill="none" stroke="#1E5BB8" strokeWidth="2" vectorEffect="non-scaling-stroke" />
+          {pois.map((poi) => (
+            <line key={poi.id} x1={data.x(poi.distance_from_start / 1000)} x2={data.x(poi.distance_from_start / 1000)} y1="0" y2="100" stroke="#111827" strokeOpacity="0.2" strokeDasharray="3 3" vectorEffect="non-scaling-stroke" />
+          ))}
+        </svg>
+        {pois.map((poi) => {
+          const type = poiTypes.find((t) => t.id === poi.poi_type_id);
+          const left = Math.min(100, Math.max(0, (poi.distance_from_start / 1000 / data.total) * 100));
+          return (
+            <div key={poi.id} className="absolute top-0 -translate-x-1/2" style={{ left: `${left}%` }} title={`${poi.name || type?.name || 'POI'} · km ${(poi.distance_from_start / 1000).toFixed(1)}`}>
+              <PoiIcon type={type} className="h-6 w-6" />
+            </div>
+          );
+        })}
+      </div>
+      <div className="mt-1 flex justify-between text-[11px] tabular-nums text-[#5B6474]">
+        <span>0 km</span><span>{(data.total / 2).toFixed(0)} km</span><span>{data.total.toFixed(1)} km</span>
+      </div>
+    </div>
+  );
+}
 
 export default function RoutePoiManagement() {
   const { language } = useLanguage();
@@ -144,7 +190,7 @@ export default function RoutePoiManagement() {
 
   if (error) {
     return (
-      <div className="max-w-7xl mx-auto px-4 sm:px-6 py-8">
+      <div className="max-w-7xl mx-auto px-4 sm:px-6 py-5 sm:py-6">
         <Link to={createPageUrl(userRole === 'admin' ? "Management" : "Routes")}>
           <Button variant="ghost" className="mb-4 text-slate-600 hover:text-slate-800">
               <ArrowLeft className="w-4 h-4 mr-2" />
@@ -200,8 +246,9 @@ export default function RoutePoiManagement() {
           )}
       </div>
 
-      <div className="bg-white rounded-lg border border-slate-200 overflow-hidden">
-        <div className="p-4 flex flex-col sm:flex-row sm:justify-between sm:items-center gap-4 border-b border-slate-200">
+      <RoutePoiProfile waypoints={route?.waypoints} pois={pois} poiTypes={poiTypes} />
+      <div className="bg-white rounded-2xl border border-[#E3E7ED] overflow-hidden">
+        <div className="p-4 flex flex-col sm:flex-row sm:justify-between sm:items-center gap-4 border-b border-[#EEF1F5]">
             <h2 className="text-base sm:text-lg font-semibold text-slate-700">
                 {pois.length} {en ? 'Points of Interest on this route' : 'Puntos de Interés en esta ruta'}
             </h2>
@@ -223,7 +270,7 @@ export default function RoutePoiManagement() {
         <div className="overflow-x-auto">
             <Table>
               <TableHeader>
-                <TableRow className="border-slate-200 hover:bg-slate-50">
+                <TableRow className="border-[#EEF1F5] hover:bg-slate-50">
                   <TableHead className="text-slate-600">{en ? 'Name' : 'Nombre'}</TableHead>
                   <TableHead className="text-slate-600">{en ? 'Type' : 'Tipo'}</TableHead>
                   <TableHead className="text-slate-600 text-right">{en ? 'Distance (km)' : 'Distancia (km)'}</TableHead>
@@ -237,8 +284,8 @@ export default function RoutePoiManagement() {
                 {pois.map((poi) => {
                   const type = poiTypes.find((t) => t.id === poi.poi_type_id);
                   return (
-                    <TableRow key={poi.id} className="border-slate-200 hover:bg-slate-50">
-                      <TableCell className="font-medium text-slate-800">{poi.name || type?.name || 'POI sin nombre'}</TableCell>
+                    <TableRow key={poi.id} className="border-[#EEF1F5] hover:bg-slate-50">
+                      <TableCell className="font-medium text-slate-800"><div className="flex items-center gap-2.5"><PoiIcon type={type} className="h-8 w-8" /><span>{poi.name || type?.name || 'POI sin nombre'}</span></div></TableCell>
                       <TableCell>
                         {type && (
                           <Badge

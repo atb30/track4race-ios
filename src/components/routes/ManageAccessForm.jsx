@@ -65,7 +65,7 @@ export default function ManageAccessForm({
       initial={{ opacity: 0 }}
       animate={{ opacity: 1 }}
       exit={{ opacity: 0 }}
-      className="fixed inset-0 bg-black/60 backdrop-blur-sm flex items-center justify-center p-4 z-50"
+      className="fixed inset-0 bg-slate-900/40 backdrop-blur-[2px] flex items-center justify-center p-4 z-50"
     >
       <motion.div
         initial={{ y: 20, opacity: 0 }}
@@ -73,11 +73,11 @@ export default function ManageAccessForm({
         exit={{ y: 20, opacity: 0 }}
         className="w-full max-w-lg"
       >
-        <Card className="max-h-[90vh] flex flex-col bg-white border-slate-200 text-slate-800">
+        <Card className="t4r-modal-card max-h-[90vh] flex flex-col bg-white border-slate-200 text-slate-800">
           <CardHeader className="flex flex-row items-center justify-between border-b border-slate-200">
             <div className="min-w-0">
               <CardTitle className="flex items-center gap-2 text-slate-800">
-                <Users className="w-5 h-5 text-blue-500" />
+                <Users className="w-5 h-5 text-[#0F3D7A]" />
                 Gestionar Acceso
               </CardTitle>
               <p className="text-sm text-slate-500 truncate mt-1">{route.name}</p>

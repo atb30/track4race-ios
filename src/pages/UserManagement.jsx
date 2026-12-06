@@ -297,8 +297,8 @@ export default function UserManagement() {
   const regularUsers = allUsers.filter(u => u.role !== 'admin');
 
   return (
-    <div className="max-w-7xl mx-auto py-8 px-4 sm:px-6">
-      <div className="flex justify-between items-center mb-8">
+    <div className="max-w-7xl mx-auto py-5 sm:py-6 px-4 sm:px-6">
+      <div className="flex justify-between items-center mb-5">
         <div>
           <h1 className="text-3xl font-bold text-slate-800 flex items-center gap-3">
             <Users className="w-8 h-8 text-[#0F3D7A]" />
@@ -310,28 +310,33 @@ export default function UserManagement() {
         </div>
       </div>
 
-      <Alert className="mb-6 bg-blue-50 border-blue-200">
-        <Info className="h-4 w-4 text-blue-500" />
+      <Alert className="mb-5 rounded-2xl bg-[#F1F6FD] border-[#C9D8EF]">
+        <Info className="h-4 w-4 text-[#0F3D7A]" />
         <AlertDescription className="text-[#0F3D7A]">
           <strong>{en ? 'Note:' : 'Nota:'}</strong> {en ? 'To add users, go to Dashboard → Users → Invite User in the Base44 console.' : 'Para añadir nuevos usuarios, ve al Dashboard → Users → Invite User en la consola de base44.'}
         </AlertDescription>
       </Alert>
 
-      <div className="space-y-6">
+      {/* Dos columnas: usuarios a la izquierda, permisos a la derecha */}
+      <div className="grid gap-5 lg:grid-cols-[minmax(0,400px)_minmax(0,1fr)] lg:items-start">
+        <div className="space-y-5">
         <Card>
           <CardHeader>
             <CardTitle className="flex items-center gap-2">
-              <Shield className="w-5 h-5 text-amber-500" />
+              <Shield className="w-5 h-5 text-[#0F3D7A]" />
               {en ? 'Administrators' : 'Administradores'} ({adminUsers.length})
             </CardTitle>
           </CardHeader>
           <CardContent>
             <div className="space-y-3">
               {adminUsers.map((user) => (
-                <div key={user.id} className="flex items-center justify-between p-3 bg-amber-50 rounded-lg border border-amber-200">
-                  <div>
-                    <p className="font-medium text-slate-800">{user.full_name}</p>
-                    <p className="text-sm text-slate-500">{user.email}</p>
+                <div key={user.id} className="flex items-center justify-between gap-3 p-3 bg-white rounded-xl border border-[#E3E7ED]">
+                  <div className="flex min-w-0 items-center gap-3">
+                    <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-[#E3ECF8] text-xs font-bold text-[#0F3D7A]">{(user.full_name || user.email || '?').split(' ').filter(Boolean).slice(0, 2).map((w) => w[0]).join('').toUpperCase()}</span>
+                    <div className="min-w-0">
+                      <p className="font-medium text-slate-800">{user.full_name} <span className="ml-1 rounded-full bg-[#E3ECF8] px-2 py-0.5 text-[10px] font-semibold text-[#0F3D7A]">Admin</span></p>
+                      <p className="truncate text-sm text-slate-500">{user.email}</p>
+                    </div>
                   </div>
                   <Button variant="ghost" size="sm" onClick={() => handleToggleUserRole(user.id, user.role)} className="text-slate-500 hover:text-amber-600" title={en ? 'Revoke administrator permissions' : 'Revocar permisos de administrador'}>
                     <UserMinus className="w-4 h-4" />
@@ -346,7 +351,7 @@ export default function UserManagement() {
         <Card>
           <CardHeader>
             <CardTitle className="flex items-center gap-2">
-              <Users className="w-5 h-5 text-blue-500" />
+              <Users className="w-5 h-5 text-[#0F3D7A]" />
               {en ? 'Regular Users' : 'Usuarios Regulares'} ({regularUsers.length})
             </CardTitle>
             <CardDescription>
@@ -356,12 +361,19 @@ export default function UserManagement() {
           <CardContent>
             <div className="space-y-3">
               {regularUsers.map((user) => (
-                <div key={user.id} className="flex flex-col sm:flex-row sm:items-center justify-between p-3 bg-slate-50 rounded-lg border border-slate-200 gap-3">
+                <div
+                  key={user.id}
+                  role="button"
+                  tabIndex={0}
+                  onClick={(event) => { if (!event.target.closest('button')) { setSelectedUserId(user.id); setSelectedUserIdTeams(user.id); } }}
+                  onKeyDown={(event) => { if (event.key === 'Enter') { setSelectedUserId(user.id); setSelectedUserIdTeams(user.id); } }}
+                  className={`flex flex-col sm:flex-row sm:items-center justify-between p-3 rounded-xl border gap-3 cursor-pointer transition-colors ${selectedUserId === user.id ? 'bg-[#E3ECF8] border-[#C9D8EF]' : 'bg-white border-[#E3E7ED] hover:bg-[#F7F8FA]'}`}
+                >
                   <div className="flex-1 min-w-0">
                     <p className="font-medium text-slate-800">{user.full_name}</p>
                     <p className="text-sm text-slate-500 truncate">{user.email}</p>
                     {user.can_upload_routes && (
-                      <Badge className="mt-1 bg-green-100 text-green-700 border-green-300">
+                      <Badge className="mt-1 bg-[#E7F6EC] text-[#15803D] border-transparent hover:bg-[#E7F6EC]">
                         {en ? 'Can upload routes' : 'Puede subir rutas'}
                       </Badge>
                     )}
@@ -371,7 +383,7 @@ export default function UserManagement() {
                       onClick={() => handleToggleUploadPermission(user.id, user.can_upload_routes)}
                       variant={user.can_upload_routes ? "default" : "outline"}
                       size="sm"
-                      className={user.can_upload_routes ? "bg-green-600 hover:bg-green-700 text-white" : ""}
+                      className={user.can_upload_routes ? "bg-[#0F3D7A] hover:bg-[#0B2F5E] text-white" : ""}
                     >
                       <Upload className="w-4 h-4 mr-2" />
                       {user.can_upload_routes ? "Subida Activa" : "Activar Subida"}
@@ -381,7 +393,7 @@ export default function UserManagement() {
                       variant="outline"
                       size="sm"
                     >
-                      <Shield className="w-4 h-4 mr-2 text-green-600" />
+                      <Shield className="w-4 h-4 mr-2 text-[#0F3D7A]" />
                       Hacer Admin
                     </Button>
                   </div>
@@ -391,10 +403,11 @@ export default function UserManagement() {
           </CardContent>
         </Card>
 
-        <Card>
+        </div>
+        <Card className="lg:sticky lg:top-4">
           <CardHeader>
             <CardTitle className="flex items-center gap-2">
-              <Lock className="w-5 h-5 text-blue-500" />
+              <Lock className="w-5 h-5 text-[#0F3D7A]" />
               {en ? 'Manage User Permissions' : 'Gestionar Permisos de Usuarios'}
             </CardTitle>
             <CardDescription>

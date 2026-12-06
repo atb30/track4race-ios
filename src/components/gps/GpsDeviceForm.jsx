@@ -73,7 +73,7 @@ export default function GpsDeviceForm({ device, runners, teams, onSave, onCancel
       initial={{ opacity: 0 }}
       animate={{ opacity: 1 }}
       exit={{ opacity: 0 }}
-      className="fixed inset-0 bg-black/60 backdrop-blur-sm flex items-center justify-center p-4 z-50"
+      className="fixed inset-0 bg-slate-900/40 backdrop-blur-[2px] flex items-center justify-center p-4 z-50"
     >
       <motion.div
         initial={{ y: 20, opacity: 0 }}
@@ -81,10 +81,10 @@ export default function GpsDeviceForm({ device, runners, teams, onSave, onCancel
         exit={{ y: 20, opacity: 0 }}
         className="w-full max-w-md"
       >
-        <Card className="bg-white border-slate-200 text-slate-800">
+        <Card className="t4r-modal-card bg-white border-slate-200 text-slate-800">
           <CardHeader className="flex flex-row items-center justify-between border-b border-slate-200">
             <CardTitle className="flex items-center gap-2 text-slate-800">
-              <Smartphone className="w-5 h-5 text-blue-500" />
+              <Smartphone className="w-5 h-5 text-[#0F3D7A]" />
               {device ? (en ? "Edit GPS Device" : "Editar Dispositivo GPS") : (en ? "New GPS Device" : "Nuevo Dispositivo GPS")}
             </CardTitle>
             <Button variant="ghost" size="icon" onClick={onCancel} className="text-slate-500 hover:text-slate-800">

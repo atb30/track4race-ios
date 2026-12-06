@@ -229,7 +229,7 @@ export default function UploadGpxPage() {
 
   return (
     <div className="max-w-2xl mx-auto py-8 px-4 sm:px-6">
-      <Card className="bg-white border-slate-200 shadow-lg">
+      <Card className="bg-white border-[#E3E7ED] shadow-none">
         <CardHeader>
           <Button type="button" variant="ghost" className="w-fit -ml-2 text-slate-600" onClick={() => navigate(-1)}>
             ← {en ? 'Back' : 'Volver'}
@@ -260,8 +260,8 @@ export default function UploadGpxPage() {
               onDragOver={handleDragOver}
               onDragLeave={handleDragLeave}
               onDrop={handleDrop}
-              className={`relative p-8 border-2 border-dashed rounded-lg text-center cursor-pointer transition-colors ${
-                isDragActive ? 'border-blue-500 bg-blue-50' : 'border-slate-300 hover:border-blue-400'
+              className={`relative p-8 border-2 border-dashed rounded-[18px] text-center cursor-pointer transition-colors ${
+                isDragActive ? 'border-[#1E5BB8] bg-[#E3ECF8]' : 'border-[#9DB8E0] bg-[#F1F6FD] hover:border-[#1E5BB8]'
               }`}
             >
               <input
@@ -270,7 +270,7 @@ export default function UploadGpxPage() {
                 onChange={handleFileChange}
                 className="absolute inset-0 w-full h-full opacity-0 cursor-pointer"
               />
-              <Upload className="w-10 h-10 mx-auto text-slate-400 mb-4" />
+              <span className="mx-auto mb-3 flex h-14 w-14 items-center justify-center rounded-2xl bg-white shadow-md"><Upload className="w-7 h-7 text-[#0F3D7A]" /></span>
               {file ? (
                 <div className="text-slate-700">
                   <p className="font-semibold">{en ? 'Selected file:' : 'Archivo seleccionado:'}</p>
@@ -279,7 +279,7 @@ export default function UploadGpxPage() {
                   </p>
                 </div>
               ) : (
-                <p className="text-slate-500">
+                <p className="text-slate-600 font-medium">
                   {isDragActive
                     ? 'Suelta el archivo aquí...'
                     : 'Arrastra y suelta un archivo .gpx aquí, o haz clic para seleccionarlo'}

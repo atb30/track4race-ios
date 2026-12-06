@@ -359,3 +359,26 @@ body { font-family: Inter, -apple-system, BlinkMacSystemFont, "SF Pro Text", "Se
 .t4r-auth form button { border-radius: 12px; height: 46px; font-weight: 700; }
 .t4r-nav { scrollbar-width: none; }
 .t4r-nav::-webkit-scrollbar { display: none; }
+
+/* ---- Pantallas de gestión (tema Track4Race) ----------------------------
+   Estilo común para rutas, corredores, datos, usuarios…: títulos limpios,
+   pestañas segmentadas, tarjetas blancas con borde fino y tablas claras. */
+.app-shell { background: #F3F5F8; }
+.app-shell main h1 { font-size: 26px; line-height: 1.2; letter-spacing: -0.01em; color: #111827; }
+.app-shell main h1 > svg:first-child { display: none; }
+.app-shell main [role="tablist"] { background: #E9ECF1; border-radius: 12px; padding: 3px; height: auto; }
+.app-shell main [role="tab"] { border-radius: 9px; font-weight: 600; color: #5B6474; padding: 7px 14px; }
+.app-shell main [role="tab"][data-state="active"] { background: #ffffff; color: #111827; box-shadow: 0 1px 3px rgb(17 24 39 / 12%); }
+.app-shell main .rounded-xl.border.bg-card,
+.app-shell main .rounded-lg.border.bg-card { border-radius: 16px; border-color: #E3E7ED; box-shadow: none; }
+.app-shell main table thead th { font-size: 11px; font-weight: 600; letter-spacing: 0.06em; text-transform: uppercase; color: #5B6474; background: #ffffff; position: sticky; top: 0; z-index: 1; }
+.app-shell main table tbody tr { border-color: #EEF1F5; }
+.app-shell main table tbody tr:hover { background: #F7F8FA; }
+.app-shell main table td { padding-top: 10px; padding-bottom: 10px; }
+.app-shell main input:not([type="checkbox"]):not([type="radio"]):not([type="color"]):not([type="file"]),
+.app-shell main textarea,
+.app-shell main button[role="combobox"] { border-radius: 10px; border-color: #E3E7ED; }
+.app-shell main button[class*="bg-primary"],
+.app-shell main button[class*="bg-[#0F3D7A]"] { border-radius: 12px; font-weight: 600; }
+/* Ventanas de formulario (corredor, equipo, POI…) */
+.t4r-modal-card { border-radius: 20px !important; border-color: #E3E7ED !important; box-shadow: 0 24px 60px rgb(17 24 39 / 25%) !important; }

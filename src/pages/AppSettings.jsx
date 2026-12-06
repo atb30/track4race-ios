@@ -115,7 +115,7 @@ export default function AppSettings() {
   }
 
   return (
-    <div className="max-w-4xl mx-auto px-4 sm:px-6 py-8">
+    <div className="max-w-4xl mx-auto px-4 sm:px-6 py-5 sm:py-6">
       <div className="mb-6">
         <Link to={createPageUrl("Navigation")}>
           <Button variant="ghost" className="mb-4 text-slate-600 hover:text-slate-800">
@@ -132,36 +132,7 @@ export default function AppSettings() {
         </p>
       </div>
 
-      {/* Debug Information */}
-      <Card className="bg-slate-50 border-slate-200 mb-6">
-        <CardHeader>
-          <CardTitle className="flex items-center gap-2 text-slate-700">
-            <Database className="w-5 h-5" />
-            {en ? 'Debug Information' : 'Información de Debug'}
-          </CardTitle>
-        </CardHeader>
-        <CardContent>
-          <div className="space-y-2">
-            <p className="text-sm text-slate-600">
-              <strong>{en ? 'Current logo URL:' : 'URL actual del logo:'}</strong> {currentLogoUrl || (en ? 'Not configured' : 'No configurado')}
-            </p>
-            <p className="text-sm text-slate-600">
-              <strong>{en ? 'Total configurations:' : 'Total de configuraciones:'}</strong> {debugInfo.length}
-            </p>
-            <details className="text-xs">
-              <summary className="cursor-pointer text-slate-500 hover:text-slate-700">
-                <Eye className="w-4 h-4 inline mr-1" />
-                Ver todas las configuraciones
-              </summary>
-              <pre className="mt-2 bg-white p-2 rounded border text-xs overflow-x-auto">
-                {JSON.stringify(debugInfo, null, 2)}
-              </pre>
-            </details>
-          </div>
-        </CardContent>
-      </Card>
-
-      <Card className="bg-white border-slate-200">
+      <Card className="bg-white border-[#E3E7ED]">
         <CardHeader>
           <CardTitle className="flex items-center gap-2">
             <Image className="w-5 h-5 text-[#0F3D7A]" />
@@ -232,6 +203,35 @@ export default function AppSettings() {
           </div>
         </CardContent>
       </Card>
+      {/* Debug Information */}
+      <Card className="bg-white border-[#E3E7ED] mt-5">
+        <CardHeader>
+          <CardTitle className="flex items-center gap-2 text-slate-700">
+            <Database className="w-5 h-5" />
+            {en ? 'Debug Information' : 'Información de Debug'}
+          </CardTitle>
+        </CardHeader>
+        <CardContent>
+          <div className="space-y-2">
+            <p className="text-sm text-slate-600">
+              <strong>{en ? 'Current logo URL:' : 'URL actual del logo:'}</strong> {currentLogoUrl || (en ? 'Not configured' : 'No configurado')}
+            </p>
+            <p className="text-sm text-slate-600">
+              <strong>{en ? 'Total configurations:' : 'Total de configuraciones:'}</strong> {debugInfo.length}
+            </p>
+            <details className="text-xs">
+              <summary className="cursor-pointer text-slate-500 hover:text-slate-700">
+                <Eye className="w-4 h-4 inline mr-1" />
+                Ver todas las configuraciones
+              </summary>
+              <pre className="mt-2 bg-white p-2 rounded border text-xs overflow-x-auto">
+                {JSON.stringify(debugInfo, null, 2)}
+              </pre>
+            </details>
+          </div>
+        </CardContent>
+      </Card>
+
     </div>
   );
 }

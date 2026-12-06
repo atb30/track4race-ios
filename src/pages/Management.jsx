@@ -106,7 +106,7 @@ export default function Management() {
   }
 
   return (
-    <div className="max-w-7xl mx-auto px-4 sm:px-6 py-8">
+    <div className="max-w-7xl mx-auto px-4 sm:px-6 py-5 sm:py-6">
       <div className="mb-6 sm:mb-8 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div>
           <h1 className="text-2xl sm:text-3xl font-bold text-slate-800 flex items-center gap-3 mb-2">
@@ -120,7 +120,7 @@ export default function Management() {
       </div>
 
       <Tabs defaultValue={defaultTab}>
-        <TabsList className="grid grid-cols-2 w-full sm:w-72 mb-6 bg-slate-200">
+        <TabsList className="grid grid-cols-2 w-full sm:w-80 mb-4">
           <TabsTrigger value="pois" className="flex items-center gap-2 text-xs sm:text-sm">
             <MapPin className="w-4 h-4" />
             <span className="hidden sm:inline">{en ? 'Points of Interest' : 'Puntos de Interés'}</span>
@@ -134,14 +134,14 @@ export default function Management() {
         </TabsList>
 
         <TabsContent value="pois">
-          <div className="bg-white rounded-lg border border-slate-200 overflow-hidden">
-            <div className="p-4 border-b border-slate-200">
+          <div className="bg-white rounded-2xl border border-[#E3E7ED] overflow-hidden">
+            <div className="p-4 border-b border-[#EEF1F5]">
               <h2 className="text-base sm:text-lg font-semibold text-slate-700">
                 {en ? 'Select a route to manage its POIs' : 'Selecciona una ruta para gestionar sus POIs'}
               </h2>
             </div>
             
-            <div className="divide-y divide-slate-200">
+            <div className="divide-y divide-[#EEF1F5]">
               {routes.length === 0 ? (
                 <div className="text-center py-12 text-slate-500">
                   No se encontraron rutas. Sube una ruta primero.
@@ -156,10 +156,10 @@ export default function Management() {
                       className="flex items-center justify-between p-4 hover:bg-slate-50 transition-colors cursor-pointer group"
                     >
                       <div className="flex items-center gap-4">
-                        <RouteIcon className="w-6 h-6 text-slate-400" />
+                        <span className="flex h-10 w-10 items-center justify-center rounded-xl bg-[#E3ECF8]"><RouteIcon className="w-5 h-5 text-[#0F3D7A]" /></span>
                         <div>
                           <h3 className="font-medium text-slate-800 group-hover:text-[#0F3D7A]">{route.name}</h3>
-                          <p className="text-sm text-slate-500">{poiCount} POI{poiCount !== 1 ? 's' : ''}</p>
+                          <p className="text-sm text-slate-500 tabular-nums">{poiCount} POI{poiCount !== 1 ? 's' : ''}</p>
                         </div>
                       </div>
                       <ChevronRight className="w-5 h-5 text-slate-400 group-hover:text-[#0F3D7A]" />
@@ -172,8 +172,8 @@ export default function Management() {
         </TabsContent>
 
         <TabsContent value="types">
-          <div className="bg-white rounded-lg border border-slate-200">
-             <div className="p-4 flex flex-col sm:flex-row sm:justify-between sm:items-center gap-4 border-b border-slate-200">
+          <div className="bg-white rounded-2xl border border-[#E3E7ED]">
+             <div className="p-4 flex flex-col sm:flex-row sm:justify-between sm:items-center gap-4 border-b border-[#EEF1F5]">
                 <h2 className="text-base sm:text-lg font-semibold text-slate-700">{poiTypes.length} Tipos de POI</h2>
                 {userRole === 'admin' && (
                   <Button onClick={() => { setEditingType(null); setShowTypeForm(true); }} className="bg-[#0F3D7A] hover:bg-[#0B2F5E] w-full sm:w-auto" size="sm">
@@ -186,10 +186,10 @@ export default function Management() {
                 {poiTypes.map(type => {
                     const poisCount = pois.filter(p => p.poi_type_id === type.id).length;
                     return (
-                        <div key={type.id} className="bg-slate-50 p-4 rounded-lg border border-slate-200 group">
+                        <div key={type.id} className="bg-white p-4 rounded-2xl border border-[#E3E7ED] group" style={{ borderTop: `4px solid ${type.color || '#E3E7ED'}` }}>
                              <div className="flex items-start justify-between mb-3">
                                  <div className="flex items-center gap-3 flex-1 min-w-0">
-                                    <PoiIcon type={type} className="w-8 h-8" />
+                                    <PoiIcon type={type} className="w-11 h-11" />
                                     <div className="min-w-0">
                                         <h3 className="font-semibold text-slate-800 truncate">{type.name}</h3>
                                         <p className="text-sm text-slate-500">{poisCount} POI{poisCount !== 1 ? 's' : ''}</p>
@@ -205,7 +205,7 @@ export default function Management() {
                                 </div>
                                 {userRole === 'admin' && (
                                   <div className="flex gap-1 opacity-0 group-hover:opacity-100 sm:opacity-100 transition-opacity">
-                                      <Button variant="ghost" size="icon" className="h-8 w-8 text-slate-500 hover:text-blue-500" onClick={() => { setEditingType(type); setShowTypeForm(true); }}>
+                                      <Button variant="ghost" size="icon" className="h-8 w-8 text-slate-500 hover:text-[#0F3D7A]" onClick={() => { setEditingType(type); setShowTypeForm(true); }}>
                                           <Edit className="w-4 h-4" />
                                       </Button>
                                       <Button variant="ghost" size="icon" className="h-8 w-8 text-slate-500 hover:text-red-500" onClick={() => handleDeletePoiType(type.id)} disabled={poisCount > 0}>

@@ -47,7 +47,7 @@ export default function GpsConfigurationGuide({ onCancel, language = 'es' }) {
       initial={{ opacity: 0 }}
       animate={{ opacity: 1 }}
       exit={{ opacity: 0 }}
-      className="fixed inset-0 bg-black/60 backdrop-blur-sm flex items-center justify-center p-4 z-50"
+      className="fixed inset-0 bg-slate-900/40 backdrop-blur-[2px] flex items-center justify-center p-4 z-50"
     >
       <motion.div
         initial={{ y: 20, opacity: 0 }}
@@ -55,11 +55,11 @@ export default function GpsConfigurationGuide({ onCancel, language = 'es' }) {
         exit={{ y: 20, opacity: 0 }}
         className="w-full max-w-2xl"
       >
-        <Card className="max-h-[90vh] flex flex-col bg-white border-slate-200 text-slate-800">
+        <Card className="t4r-modal-card max-h-[90vh] flex flex-col bg-white border-slate-200 text-slate-800">
           <CardHeader className="flex flex-row items-start justify-between border-b border-slate-200">
             <div>
               <CardTitle className="flex items-center gap-2 text-slate-800 mb-1">
-                <Smartphone className="w-5 h-5 text-blue-500" />
+                <Smartphone className="w-5 h-5 text-[#0F3D7A]" />
                 {en ? 'Configuration Guide: Sinotrack ST-903' : 'Guía de Configuración: Sinotrack ST-903'}
               </CardTitle>
               <CardDescription>

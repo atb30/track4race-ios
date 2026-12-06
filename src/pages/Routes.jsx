@@ -17,6 +17,31 @@ import LoadingScreen from "../components/common/LoadingScreen";
 const ROUTES_CACHE_DURATION = 60 * 60 * 1000; // 1 hour
 const CACHE_KEY_ROUTES = 'mirat_routes_cache';
 
+
+// Perfil pequeño de la ruta para la tarjeta (tema Track4Race).
+function RouteSparkline({ waypoints }) {
+  const points = React.useMemo(() => {
+    const list = Array.isArray(waypoints) ? waypoints.filter((p) => Number.isFinite(Number(p?.elevation))) : [];
+    if (list.length < 2) return null;
+    const step = Math.max(1, Math.floor(list.length / 90));
+    const sampled = list.filter((_, i) => i % step === 0);
+    const elevations = sampled.map((p) => Number(p.elevation));
+    const min = Math.min(...elevations), max = Math.max(...elevations);
+    const range = Math.max(1, max - min);
+    return sampled.map((p, i) => [(i / (sampled.length - 1)) * 320, 66 - ((Number(p.elevation) - min) / range) * 56]);
+  }, [waypoints]);
+  if (!points) return null;
+  const line = points.map(([x, y], i) => `${i ? 'L' : 'M'}${x.toFixed(1)} ${y.toFixed(1)}`).join(' ');
+  return (
+    <div className="bg-[#F7F8FA] px-2 pt-2">
+      <svg viewBox="0 0 320 72" preserveAspectRatio="none" className="block h-16 w-full" aria-hidden="true">
+        <path d={`${line} L320 72 L0 72 Z`} fill="#1E5BB8" fillOpacity="0.14" />
+        <path d={line} fill="none" stroke="#1E5BB8" strokeWidth="2" vectorEffect="non-scaling-stroke" />
+      </svg>
+    </div>
+  );
+}
+
 export default function Routes() {
   const { t, language } = useLanguage();
   const en = language === 'en';
@@ -481,9 +506,10 @@ export default function Routes() {
                   exit={{ opacity: 0, y: -20 }}
                   className="group"
                 >
-                  <Card className={`rounded-2xl bg-white border-[#E3E7ED] hover:border-[#C9D3E0] shadow-sm transition-all duration-200 h-full flex flex-col ${
+                  <Card className={`overflow-hidden rounded-2xl bg-white border-[#E3E7ED] hover:border-[#C9D3E0] shadow-sm transition-all duration-200 h-full flex flex-col ${
                     route.is_active ? 'border-2 border-[#1E5BB8] bg-white hover:bg-white' : ''
                   }`}>
+                    <RouteSparkline waypoints={route.waypoints} />
                     <CardHeader className="pb-3">
                       <div className="flex items-start justify-between">
                         <div className="flex-1 min-w-0">

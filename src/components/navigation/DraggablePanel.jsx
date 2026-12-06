@@ -8,10 +8,9 @@ function readStored(key) {
   try { return JSON.parse(localStorage.getItem(key) || "null"); } catch { return null; }
 }
 
-// Panel flotante que se puede mover con el dedo (asa de arriba) y cambiar de
-// tamaño (esquina de abajo a la derecha). Doble toque en el asa: vuelve a su
-// sitio y tamaño originales. La posición y el tamaño se recuerdan.
-// El resto del panel deja pasar los toques al mapa.
+// Panel flotante que se mueve arrastrando cualquier parte (menos la X y otros
+// botones) y cambia de tamaño con la esquina de abajo a la derecha. Doble
+// toque: vuelve a su sitio y tamaño originales. Se recuerda la posición.
 export default function DraggablePanel({ storageKey, className = "", children, language = "es", defaultLayout = null, panelClassName = "z-[1003]" }) {
   const wrapperRef = useRef(null);
   const [layout, setLayout] = useState(() => readStored(storageKey) || defaultLayout); // { x, y, width, scale } | null
@@ -71,25 +70,29 @@ export default function DraggablePanel({ storageKey, className = "", children, l
     return { x: panelRect.left - parentRect.left, y: panelRect.top - parentRect.top, width: panel.offsetWidth, scale: 1 };
   };
 
+  const NO_DRAG = '[data-no-drag], button, a, input, select, textarea';
   const startGesture = (type) => (event) => {
-    event.preventDefault();
+    if (type === "move" && event.target.closest?.(NO_DRAG)) return; // la X y otros botones funcionan normal
+    if (event.button !== undefined && event.button !== 0) return;
     event.stopPropagation();
-    if (type === "move") {
-      const now = Date.now();
-      if (now - lastTapRef.current < 300) { lastTapRef.current = 0; save(defaultLayout); return; }
-      lastTapRef.current = now;
-    }
+    if (type === "resize") event.preventDefault();
     const start = currentLayout();
-    gestureRef.current = { type, startX: event.clientX, startY: event.clientY, start };
-    event.currentTarget.setPointerCapture?.(event.pointerId);
+    gestureRef.current = { type, startX: event.clientX, startY: event.clientY, start, pointerId: event.pointerId, target: event.currentTarget, active: type === "resize" };
+    if (type === "resize") event.currentTarget.setPointerCapture?.(event.pointerId);
   };
 
   const moveGesture = (event) => {
     const gesture = gestureRef.current;
     if (!gesture) return;
-    event.preventDefault();
     const dx = event.clientX - gesture.startX;
     const dy = event.clientY - gesture.startY;
+    // Se empieza a mover tras unos píxeles: así un toque normal sigue siendo un toque.
+    if (!gesture.active) {
+      if (Math.hypot(dx, dy) < 6) return;
+      gesture.active = true;
+      gesture.target.setPointerCapture?.(gesture.pointerId);
+    }
+    event.preventDefault();
     const { start } = gesture;
     if (gesture.type === "move") {
       setLayout(clampLayout({ ...start, x: start.x + dx, y: start.y + dy }));
@@ -101,8 +104,18 @@ export default function DraggablePanel({ storageKey, className = "", children, l
   };
 
   const endGesture = (event) => {
-    if (!gestureRef.current) return;
+    const gesture = gestureRef.current;
+    if (!gesture) return;
     gestureRef.current = null;
+    if (!gesture.active) {
+      // Toque sin arrastrar: doble toque en cualquier parte vuelve a su sitio.
+      if (gesture.type === "move") {
+        const now = Date.now();
+        if (now - lastTapRef.current < 300) { lastTapRef.current = 0; save(defaultLayout); }
+        else lastTapRef.current = now;
+      }
+      return;
+    }
     event.currentTarget.releasePointerCapture?.(event.pointerId);
     save(layoutRef.current);
   };
@@ -114,26 +127,23 @@ export default function DraggablePanel({ storageKey, className = "", children, l
   return (
     <div ref={wrapperRef} className={layout ? `${panelClassName} pointer-events-none` : className} style={style}>
       <div className="relative">
-        {/* Asa para mover el panel */}
+        {/* Toda la ventana se arrastra para moverla (menos botones como la X). */}
         <div
-          role="button"
-          tabIndex={0}
-          aria-label={en ? "Move panel. Double tap to reset" : "Mover panel. Doble toque para recolocarlo"}
-          title={en ? "Drag to move · double tap to reset" : "Arrastra para mover · doble toque para recolocar"}
-          className="pointer-events-auto absolute -top-3 left-1/2 -translate-x-1/2 z-10 flex h-6 w-20 items-center justify-center rounded-full bg-slate-900/90 shadow-lg ring-1 ring-white/30"
+          className="pointer-events-auto"
           style={{ touchAction: "none", cursor: "grab" }}
+          title={en ? "Drag to move · double tap to reset" : "Arrastra para mover · doble toque para recolocar"}
           onPointerDown={startGesture("move")}
           onPointerMove={moveGesture}
           onPointerUp={endGesture}
           onPointerCancel={endGesture}
         >
-          <span className="h-1 w-10 rounded-full bg-white/80" />
+          {children}
         </div>
-        {children}
         {/* Esquina para cambiar el tamaño */}
         <div
           role="button"
           tabIndex={0}
+          data-no-drag
           aria-label={en ? "Resize panel" : "Cambiar tamaño del panel"}
           title={en ? "Drag to resize" : "Arrastra para cambiar el tamaño"}
           className="pointer-events-auto absolute -bottom-2 -right-2 z-10 flex h-7 w-7 items-center justify-center rounded-full bg-slate-900/90 shadow-lg ring-1 ring-white/30"

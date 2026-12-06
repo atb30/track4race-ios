@@ -84,7 +84,7 @@ export default function MapControlsBar({
         <DropdownMenu>
           <DropdownMenuTrigger asChild>
             <Button variant="ghost" size="sm" className={mobileChip(showTurnByTurn, true)}>
-              <NavIcon className="w-3 h-3 mr-1" />{en ? 'Navigation' : 'Navegación'}
+              <NavIcon className="w-3 h-3 mr-1" />Recon
             </Button>
           </DropdownMenuTrigger>
           <DropdownMenuContent className="bg-white border-slate-200 text-slate-800 z-[2001]" align="center">
@@ -153,8 +153,8 @@ export default function MapControlsBar({
             <Plus className="w-3.5 h-3.5" /><span>{addPoiLabel || (en ? 'Add POI' : 'Añadir POI')}</span>
           </Button>
         )}
-        <Button variant="ghost" size="sm" onClick={() => setShowTurnByTurn(!showTurnByTurn)} className={`${chip(showTurnByTurn, true)} shrink-0`} title={en ? 'Turn-by-turn navigation' : 'Navegación paso a paso'}>
-          <NavIcon className="w-3.5 h-3.5" /><span>{en ? 'Navigation' : 'Navegación'}</span>
+        <Button variant="ghost" size="sm" onClick={() => setShowTurnByTurn(!showTurnByTurn)} className={`${chip(showTurnByTurn, true)} shrink-0`} title={en ? 'Recon: turn-by-turn directions' : 'Recon: instrucciones paso a paso'}>
+          <NavIcon className="w-3.5 h-3.5" /><span>Recon</span>
         </Button>
       </div>
     </div>

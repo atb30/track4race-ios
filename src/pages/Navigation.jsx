@@ -580,6 +580,13 @@ export default function Navigation() {
     try { localStorage.setItem('track4race:runners-collapsed', value ? '0' : '1'); } catch { /* sin almacenamiento */ }
     return !value;
   });
+  const [poisCollapsed, setPoisCollapsed] = useState(() => {
+    try { return localStorage.getItem('track4race:pois-collapsed') === '1'; } catch { return false; }
+  });
+  const togglePoisCollapsed = () => setPoisCollapsed((value) => {
+    try { localStorage.setItem('track4race:pois-collapsed', value ? '0' : '1'); } catch { /* sin almacenamiento */ }
+    return !value;
+  });
   const listsRef = useRef(null);
   const splitDragRef = useRef(null);
   const lastSplitTapRef = useRef(0);
@@ -1095,9 +1102,11 @@ export default function Navigation() {
       return;
     }
 
-    // Only fetch if we have current position, an active track, and a valid speed (or no speed to predict from)
-    if (!currentPosition || !activeTrack?.waypoints) {
-      return; 
+    // El tiempo se calcula SIEMPRE sobre el GPX cargado, nunca donde está el
+    // dispositivo: en ruta, el punto del GPX a ~30 min por delante; fuera de
+    // ruta o sin GPS, la salida del GPX.
+    if (!activeTrack?.waypoints?.length) {
+      return;
     }
 
     setIsFetchingWeather(true);
@@ -1108,16 +1117,17 @@ export default function Navigation() {
       // 1. Predict future position (30 minutes ahead)
       // currentPosition.distance is in METERS
       // currentSpeed is in KM/H
-      const speedKmh = currentSpeed || 0; // Use 0 if speed is null/undefined to predict current spot
+      const onRoute = Boolean(currentPosition) && !isOffTrack && Number.isFinite(Number(currentPosition.distance));
+      const speedKmh = onRoute ? (currentSpeed || 0) : 0;
       
       // Distance to travel in the next 30 minutes (0.5 hours), in METERS
       const distanceToTravelMeters = (speedKmh * 1000) * 0.5;
-      const predictedDistanceOnRoute = currentPosition.distance + distanceToTravelMeters; // in METERS
+      const predictedDistanceOnRoute = (onRoute ? Number(currentPosition.distance) : 0) + distanceToTravelMeters; // in METERS
 
       // 2. Find coordinates for that future position
       const waypoints = activeTrack.waypoints;
-      let predictedLat = currentPosition.lat; // Default to current position
-      let predictedLng = currentPosition.lng;
+      let predictedLat = waypoints[0].lat; // Por defecto, la salida del GPX (nunca el dispositivo)
+      let predictedLng = waypoints[0].lng;
 
       // Find the waypoint segment where the predicted distance falls
       let targetWaypoint = waypoints.find(wp => wp.distance * 1000 >= predictedDistanceOnRoute);
@@ -1171,7 +1181,7 @@ export default function Navigation() {
     } finally {
       setIsFetchingWeather(false);
     }
-  }, [currentPosition, activeTrack, currentSpeed]);
+  }, [currentPosition, activeTrack, currentSpeed, isOffTrack]);
 
   // Inicializar geolocalización
   const initializeGeolocation = useCallback(() => {
@@ -1998,6 +2008,9 @@ export default function Navigation() {
 
 
 
+  // Al cambiar de ruta, pedir el tiempo de la nueva zona sin esperar.
+  useEffect(() => { lastWeatherFetchTime.current = 0; }, [activeTrack?.id]);
+
   // MODIFIED: Weather data (Wind & Rain) is now fetched together
   useEffect(() => {
     fetchWeatherData();
@@ -2822,7 +2835,7 @@ export default function Navigation() {
 
             {/* Runners on Track Section - RESPONSIVE TEXT */}
             {/* Corredores: alto ajustable con la barra divisoria y scroll propio. */}
-            <div className="flex flex-col min-h-0 flex-none" style={runnersCollapsed ? undefined : { height: `${listsSplit * 100}%` }}>
+            <div className={`flex flex-col min-h-0 ${!runnersCollapsed && poisCollapsed ? 'flex-1' : 'flex-none'}`} style={runnersCollapsed || poisCollapsed ? undefined : { height: `${listsSplit * 100}%` }}>
               <div className={`bg-slate-100 p-1 sm:p-2 ${runnersCollapsed ? '' : 'border-b border-slate-800'}`}>
                  <h3 className="text-xs text-slate-500 uppercase font-semibold tracking-wider flex items-center justify-between gap-2">
                   <button
@@ -2888,7 +2901,7 @@ export default function Navigation() {
             </div>
 
             {/* Barra divisoria: arrastra para repartir el alto; doble toque, mitad y mitad. */}
-            {!runnersCollapsed && <div
+            {!runnersCollapsed && !poisCollapsed && <div
               role="separator"
               aria-orientation="horizontal"
               aria-label={language === 'en' ? 'Drag to resize lists' : 'Arrastra para cambiar el tamaño de las listas'}
@@ -2903,14 +2916,23 @@ export default function Navigation() {
             </div>}
 
             {/* POIs Section - RESPONSIVE */}
-            <div className="flex flex-col min-h-0 flex-1">
-              <div className="bg-slate-100 p-1 sm:p-2 border-b border-slate-800">
+            <div className={`flex flex-col min-h-0 ${poisCollapsed ? 'flex-none' : 'flex-1'}`}>
+              <div className={`bg-slate-100 p-1 sm:p-2 ${poisCollapsed ? '' : 'border-b border-slate-800'}`}>
                  <h3 className="text-xs text-slate-500 uppercase font-semibold tracking-wider flex items-center gap-2">
-                  <ChevronRight className="w-3 h-3 sm:w-4 sm:h-4"/>
-                  {language === 'en' ? 'Upcoming POIs' : 'Próximos POIs'}
+                  <button
+                    type="button"
+                    onClick={togglePoisCollapsed}
+                    aria-expanded={!poisCollapsed}
+                    title={poisCollapsed ? (language === 'en' ? 'Show POIs' : 'Mostrar POIs') : (language === 'en' ? 'Hide POIs' : 'Ocultar POIs')}
+                    className="flex min-h-[32px] flex-1 items-center gap-2 text-left uppercase tracking-wider"
+                  >
+                    <ChevronRight className={`w-3 h-3 sm:w-4 sm:h-4 transition-transform ${poisCollapsed ? '' : 'rotate-90'}`}/>
+                    {language === 'en' ? 'Upcoming POIs' : 'Próximos POIs'}
+                    {poisCollapsed && nearbyPois.length > 0 && <span className="rounded-full bg-[#E3ECF8] px-1.5 py-0.5 text-[10px] normal-case tracking-normal text-[#0F3D7A]">{nearbyPois.length}</span>}
+                  </button>
                 </h3>
               </div>
-              {nearbyPois.length === 0 ? (
+              {poisCollapsed ? null : nearbyPois.length === 0 ? (
                 <div className="text-center text-slate-500 py-2 sm:py-4 text-xs">
                   {currentPosition ? (language === 'en' ? 'No more POIs ahead.' : 'No hay más POIs adelante.') : (language === 'en' ? 'Waiting for GPS...' : 'Esperando GPS...')}
                 </div>

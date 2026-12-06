@@ -580,15 +580,6 @@ export default function Navigation() {
     try { localStorage.setItem('track4race:runners-collapsed', value ? '0' : '1'); } catch { /* sin almacenamiento */ }
     return !value;
   });
-  // Vista previa de los colores nuevos del perfil (se recuerda en el dispositivo).
-  const [profileColorMode, setProfileColorMode] = useState(() => {
-    try { return localStorage.getItem('track4race:profile-colors') === 'v2' ? 'v2' : 'classic'; } catch { return 'classic'; }
-  });
-  const toggleProfileColors = () => setProfileColorMode((mode) => {
-    const next = mode === 'v2' ? 'classic' : 'v2';
-    try { localStorage.setItem('track4race:profile-colors', next); } catch { /* sin almacenamiento */ }
-    return next;
-  });
   const listsRef = useRef(null);
   const splitDragRef = useRef(null);
   const lastSplitTapRef = useRef(0);
@@ -2770,12 +2761,6 @@ export default function Navigation() {
           {showElevationProfile && (
             <div className="navigation-elevation-profile absolute left-0 w-full h-32 sm:h-48 pointer-events-none z-[1001]">
               <div className="absolute top-2 left-2 pointer-events-auto z-10 flex items-center gap-1.5">
-                {/* Vista previa: colores por rampas reales (v2) */}
-                <Button variant="outline" size="sm" onClick={toggleProfileColors}
-                  className={`shadow-lg text-xs ${profileColorMode === 'v2' ? 'bg-[#0F3D7A] text-white border-[#0F3D7A] hover:bg-[#0B2F5E] hover:text-white' : 'bg-white/90 backdrop-blur-sm text-slate-700 border-slate-200 hover:bg-white'}`}
-                  title={language === 'en' ? 'Preview: profile colours by real ramps' : 'Vista previa: colores del perfil por rampas reales'}>
-                  {language === 'en' ? 'New profile (test)' : 'Perfil nuevo (prueba)'}
-                </Button>
                 <Button variant={selectionMode ? "default" : "outline"} size="sm" onClick={() => setSelectionMode(!selectionMode)}
                   className={`flex items-center gap-2 shadow-lg ${selectionMode ? 'bg-blue-600 hover:bg-blue-700 text-white' : 'bg-white/90 backdrop-blur-sm text-slate-700 hover:bg-white border-slate-200'}`}
                   title={selectionMode ? "Salir del modo selección" : "Activar modo selección"}>
@@ -2784,7 +2769,7 @@ export default function Navigation() {
                 </Button>
               </div>
               <div className="h-full w-full pointer-events-auto">
-                <ElevationProfile gpxTrack={activeTrack} currentPosition={currentPosition} colorMode={profileColorMode}
+                <ElevationProfile gpxTrack={activeTrack} currentPosition={currentPosition}
                   pois={showPois ? pois.filter(p => !p.gpx_track_id || p.gpx_track_id === activeTrack?.id) : []}
                   poiTypes={poiTypes} runners={showRunners ? runnersOnTrack : []}
                   onPoiClick={selectionMode ? null : handlePoiClickFromProfile}
@@ -2870,33 +2855,28 @@ export default function Navigation() {
               ) : (
                 <div className="divide-y divide-slate-200 flex-1 min-h-0 overflow-y-auto overscroll-contain" style={{ WebkitOverflowScrolling: 'touch', touchAction: 'pan-y' }}>
                   <NavigationPages items={runnersOnTrack} renderItem={(runner) => (
-                    <div key={`runner-${runner.id}`} title={language === 'en' ? 'Tap to show details on the map' : 'Toca para ver su ficha sobre el mapa'} onClick={() => { setSelectedPoint({ lat: runner.latitude, lng: runner.longitude, runner }); openRunnerCard(runner.id); }} className={`flex items-center justify-between py-1 sm:py-2 px-1 sm:px-2 md:px-3 gap-1 sm:gap-2 cursor-pointer hover:bg-slate-100 ${trackedRunnerId === runner.id ? 'bg-blue-50' : ''}`}>
-                      <div className="flex items-center gap-1 sm:gap-2 min-w-0">
-                        <div 
-                          className="w-2 h-2 sm:w-3 sm:h-3 rounded-full flex-shrink-0" 
-                          style={{ backgroundColor: runner.color || '#3b82f6' }}
-                          title={runner.team_name}
-                        ></div>
-                        <span className="text-xs text-slate-700 font-medium truncate" title={runner.device_name}>
-                          {runner.device_name}
+                    <div key={`runner-${runner.id}`} title={language === 'en' ? 'Tap to show details on the map' : 'Toca para ver su ficha sobre el mapa'} onClick={() => { setSelectedPoint({ lat: runner.latitude, lng: runner.longitude, runner }); openRunnerCard(runner.id); }} className={`t4r-runner-row cursor-pointer px-2.5 py-1.5 hover:bg-slate-50 ${trackedRunnerId === runner.id ? 'bg-[#E3ECF8]' : ''}`}>
+                      {/* Línea 1: corredor · estado · km a meta */}
+                      <div className="flex items-center gap-2 min-w-0">
+                        <span className="h-2.5 w-2.5 shrink-0 rounded-full" style={{ backgroundColor: runner.color || '#3b82f6' }} title={runner.team_name} />
+                        <span className="min-w-0 flex-1 truncate text-[13px] font-semibold text-[#111827]" title={runner.device_name}>{runner.device_name}</span>
+                        <span className={`shrink-0 text-[10px] font-semibold ${runner.position_age_seconds == null ? 'text-slate-400' : runner.position_age_seconds < 20 ? 'text-green-600' : runner.position_age_seconds < 60 ? 'text-amber-600' : 'text-slate-500'}`}>
+                          {runner.position_age_seconds == null ? (language === 'en' ? 'No signal' : 'Sin señal')
+                            : runner.position_age_seconds < 20 ? (language === 'en' ? 'Live' : 'En directo')
+                            : runner.position_age_seconds < 3600 ? `${Math.round(runner.position_age_seconds / 60)} min`
+                            : runner.position_age_seconds < 172800 ? `${Math.round(runner.position_age_seconds / 3600)} h`
+                            : `${Math.round(runner.position_age_seconds / 86400)} d`}
                         </span>
+                        <span className="shrink-0 whitespace-nowrap text-[13px] font-bold tabular-nums text-[#111827]">{(runner.distanceToFinish / 1000).toFixed(1)}<span className="ml-0.5 text-[11px] font-normal text-[#5B6474]">km</span></span>
                       </div>
-                      <div className="text-right flex-shrink-0">
-                        <div className={`text-[10px] font-semibold ${runner.position_age_seconds == null ? 'text-slate-400' : runner.position_age_seconds < 20 ? 'text-green-600' : runner.position_age_seconds < 60 ? 'text-amber-600' : 'text-slate-500'}`}>
-                          {runner.position_age_seconds == null ? (language === 'en' ? 'No signal' : 'Sin señal') : runner.position_age_seconds < 20 ? (language === 'en' ? 'Live' : 'En directo') : `${Math.round(runner.position_age_seconds / 60)}${language === 'en' ? 'm ago' : 'm'}`}
-                        </div>
-                        <span className="text-xs sm:text-sm font-bold text-slate-800">
-                          {(runner.distanceToFinish / 1000).toFixed(1)}
+                      {/* Línea 2: potencia · pulso · cadencia · seguir */}
+                      <div className="mt-0.5 flex items-center gap-2 pl-[18px] min-w-0">
+                        <span className="min-w-0 flex-1 truncate text-[11px] tabular-nums text-[#5B6474]">
+                          {runner.power_watts != null || runner.heart_rate_bpm != null || runner.cadence_rpm != null ? (
+                            [runner.power_watts != null && `${Math.round(runner.power_watts)} W`, runner.heart_rate_bpm != null && `${Math.round(runner.heart_rate_bpm)} ppm`, runner.cadence_rpm != null && `${Math.round(runner.cadence_rpm)} rpm`].filter(Boolean).join(' · ')
+                          ) : (language === 'en' ? 'No sensor data' : 'Sin datos de sensores')}
                         </span>
-                        <span className="text-xs text-slate-500 ml-1">
-                          km
-                        </span>
-                        <div className="text-[10px] text-slate-500 whitespace-nowrap">
-                          {runner.power_watts != null && <>⚡ {Math.round(runner.power_watts)} W&nbsp;</>}
-                          {runner.heart_rate_bpm != null && <>❤️ {Math.round(runner.heart_rate_bpm)} bpm&nbsp;</>}
-                          {runner.cadence_rpm != null && <>🔄 {Math.round(runner.cadence_rpm)} rpm</>}
-                        </div>
-                        <button type="button" className="text-[10px] text-blue-600 hover:underline" onClick={(event) => { event.stopPropagation(); setTrackedRunnerId(trackedRunnerId === runner.id ? null : runner.id); }}>
+                        <button type="button" className={`t4r-follow shrink-0 rounded-full px-2.5 text-[11px] font-semibold ${trackedRunnerId === runner.id ? 'bg-[#0F3D7A] text-white' : 'border border-[#E3E7ED] bg-white text-[#0F3D7A]'}`} style={{ height: 22, lineHeight: '20px' }} onClick={(event) => { event.stopPropagation(); setTrackedRunnerId(trackedRunnerId === runner.id ? null : runner.id); }}>
                           {trackedRunnerId === runner.id ? (language === 'en' ? 'Stop' : 'Parar') : (language === 'en' ? 'Follow' : 'Seguir')}
                         </button>
                       </div>

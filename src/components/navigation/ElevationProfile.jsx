@@ -212,7 +212,7 @@ export default function ElevationProfile({
   elevationSegments = null,
   selectionMode = false,
   onSegmentSelect,
-  colorMode = 'classic'
+  colorMode = 'v2'
 }) {
   const { language } = useLanguage(); const en = language === 'en';
   const [clickedPoi, setClickedPoi] = useState(null);

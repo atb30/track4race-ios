@@ -1,5 +1,6 @@
-// "Mi equipo": un usuario (no admin) gestiona solo los corredores de los
-// equipos a los que está asociado (Team.allowed_user_emails). Al guardar un
+// "Mi equipo": un usuario (no admin) ve los corredores de los equipos a los
+// que está asociado (Team.allowed_user_emails) y, si el admin le ha dado
+// permiso (User.can_manage_runners), puede añadirlos y borrarlos. Al guardar un
 // corredor con su dispositivo, este se da de alta en Traccar y en Track4Race
 // (GpsDevice), igual que hace el administrador en Corredores y equipos.
 import crypto from 'node:crypto';
@@ -25,7 +26,16 @@ export function userCanManageDevice(db, user, deviceId) {
 
 const fail = (status, error) => ({ handled: true, status, body: { error } });
 
-function snapshot(db, teams) {
+// Permiso para añadir/editar/borrar corredores y dispositivos de sus equipos.
+// Se lee de la base de datos (no del token) para que el admin lo pueda
+// quitar o dar al momento.
+export function canManageRunners(db, user) {
+  if (user?.role === 'admin') return true;
+  const account = (db.User || []).find((u) => u.id === user?.id);
+  return account?.can_manage_runners === true;
+}
+
+function snapshot(db, teams, user) {
   const ids = new Set(teams.map((t) => t.id));
   const runners = (db.Runner || []).filter((r) => ids.has(r.team_id));
   const runnerIds = new Set(runners.map((r) => r.id));
@@ -34,6 +44,7 @@ function snapshot(db, teams) {
     teams: teams.map(({ id, name, color, description }) => ({ id, name, color, description })),
     runners,
     devices,
+    canManage: canManageRunners(db, user),
   };
 }
 
@@ -43,8 +54,9 @@ export async function handleTeamRunnersFunction({ name, input = {}, user, readDb
   const teams = teamsForUser(db, user);
   const teamIds = new Set(teams.map((t) => t.id));
   const action = input.action || 'list';
-  if (action === 'list') return { handled: true, status: 200, body: snapshot(db, teams) };
+  if (action === 'list') return { handled: true, status: 200, body: snapshot(db, teams, user) };
   if (!teams.length) return fail(403, 'No tienes ningún equipo asociado');
+  if (!canManageRunners(db, user)) return fail(403, 'El administrador no te ha dado permiso para gestionar corredores');
 
   if (action === 'saveRunner') {
     const raw = input.runner || {};
@@ -106,7 +118,7 @@ export async function handleTeamRunnersFunction({ name, input = {}, user, readDb
     else db.GpsDevice.push({ ...devicePayload, id: crypto.randomUUID(), created_date: stamp, updated_date: stamp, created_by: user.email });
 
     writeDb(db);
-    return { handled: true, status: 200, body: { runner, traccarWarning, ...snapshot(db, teams) } };
+    return { handled: true, status: 200, body: { runner, traccarWarning, ...snapshot(db, teams, user) } };
   }
 
   if (action === 'deleteRunner') {
@@ -116,7 +128,7 @@ export async function handleTeamRunnersFunction({ name, input = {}, user, readDb
     // Su dispositivo deja de estar autorizado en Track4Race (en Traccar se conserva).
     db.GpsDevice = db.GpsDevice.filter((d) => d.runner_id !== runner.id);
     writeDb(db);
-    return { handled: true, status: 200, body: { success: true, ...snapshot(db, teams) } };
+    return { handled: true, status: 200, body: { success: true, ...snapshot(db, teams, user) } };
   }
 
   return fail(400, 'Acción desconocida');

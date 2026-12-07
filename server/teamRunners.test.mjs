@@ -12,6 +12,7 @@ function setup() {
     ],
     Runner: [{ id: 'r2', name: 'Bea', team_id: 't2', device_id: '222' }],
     GpsDevice: [{ id: 'g2', device_imei: '222', runner_id: 'r2', team_id: 't2' }],
+    User: [{ id: 'u1', email: 'ana@x.es', role: 'user', can_manage_runners: true }, { id: 'u4', email: 'ana@x.es', role: 'user' }],
   };
   const registered = [];
   const call = (user, input, registerDevice = async (d) => { registered.push(d.uniqueId); return { status: 200, body: { created: true } }; }) =>
@@ -78,4 +79,17 @@ test('si Traccar falla, el corredor se guarda y se avisa', async () => {
   assert.equal(res.status, 200);
   assert.equal(res.body.traccarWarning, 'Traccar caído');
   assert.ok(t.db.Runner.some((r) => r.name === 'Dani'));
+});
+
+test('sin permiso del admin solo puede ver, no añadir ni borrar', async () => {
+  const t = setup();
+  const viewer = { id: 'u4', email: 'ana@x.es', role: 'user' };
+  const list = await t.call(viewer, { action: 'list' });
+  assert.equal(list.status, 200);
+  assert.equal(list.body.canManage, false);
+  assert.equal((await t.call(ana, { action: 'list' })).body.canManage, true);
+  const res = await t.call(viewer, { action: 'saveRunner', runner: { name: 'X', team_id: 't1', device_id: '9' } });
+  assert.equal(res.status, 403);
+  assert.equal(t.registered.length, 0);
+  assert.equal((await t.call(viewer, { action: 'deleteRunner', id: 'r2' })).status, 403);
 });

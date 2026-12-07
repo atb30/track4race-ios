@@ -5,17 +5,15 @@ import { useLiveRunners } from "@/lib/useLiveRunners";
 import { registerTraccarDevice } from "@/functions/registerTraccarDevice";
 import { Button } from "@/components/ui/button";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import { Users, Plus, Edit, Trash2, UserCheck, Smartphone, FileText, Satellite, AlertTriangle, RefreshCw, Search, ChevronRight, Bluetooth } from "lucide-react";
+import { Users, Plus, Edit, Trash2, UserCheck, Smartphone, FileText, RefreshCw, Search, ChevronRight, Bluetooth } from "lucide-react";
 import { AnimatePresence } from "framer-motion";
 import { createPageUrl } from "@/utils";
 import { Badge } from "@/components/ui/badge";
-import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Card } from "@/components/ui/card";
 import RunnerForm from "../components/runners/RunnerForm";
 import TeamForm from "../components/runners/TeamForm";
 import GpsDeviceForm from "../components/gps/GpsDeviceForm";
 import GpsConfigurationGuide from "../components/gps/GpsConfigurationGuide";
-import TraccarSyncPanel from "../components/gps/TraccarSyncPanel";
 import SensorManagerDialog from "../components/gps/SensorManagerDialog";
 import PairedSensors, { usePairedSensors } from "../components/gps/PairedSensors";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
@@ -39,12 +37,12 @@ export default function RunnerManagement() {
   const [editingTeam, setEditingTeam] = useState(null);
   const [editingDevice, setEditingDevice] = useState(null);
   const [showConfigGuide, setShowConfigGuide] = useState(false);
-  const [traccarCredsMissing, setTraccarCredsMissing] = useState(false);
   const [isRefreshing, setIsRefreshing] = useState(false);
   const [lastUpdate, setLastUpdate] = useState(null);
 
   const urlParams = new URLSearchParams(window.location.search);
-  const defaultTab = urlParams.get('tab') || 'runners';
+  const requestedTab = urlParams.get('tab');
+  const defaultTab = ['runners', 'devices', 'teams'].includes(requestedTab) ? requestedTab : 'runners';
   const [activeTab, setActiveTab] = useState(defaultTab);
   const [runnerQuery, setRunnerQuery] = useState('');
   const [runnerTeam, setRunnerTeam] = useState('all');
@@ -194,11 +192,10 @@ export default function RunnerManagement() {
       </div>
 
       <Tabs value={activeTab} onValueChange={setActiveTab}>
-        <TabsList className="grid grid-cols-4 w-full sm:w-auto mb-4">
+        <TabsList className="grid grid-cols-3 w-full sm:w-auto mb-4">
           <TabsTrigger value="runners"><UserCheck className="w-4 h-4 mr-2"/>{en ? 'Runners' : 'Corredores'}</TabsTrigger>
           <TabsTrigger value="devices"><Smartphone className="w-4 h-4 mr-2"/>{en ? 'Devices' : 'Dispositivos'}</TabsTrigger>
           <TabsTrigger value="teams"><Users className="w-4 h-4 mr-2"/>{en ? 'Teams' : 'Equipos'}</TabsTrigger>
-          <TabsTrigger value="traccar"><Satellite className="w-4 h-4 mr-2"/>{en ? 'Traccar' : 'Traccar'}</TabsTrigger>
         </TabsList>
 
         <TabsContent value="runners">
@@ -290,12 +287,6 @@ export default function RunnerManagement() {
             </Card>
         </TabsContent>
         
-        <TabsContent value="traccar">
-            <div className="space-y-6">
-                <TraccarSyncPanel onTokenError={() => setTraccarCredsMissing(true)} />
-                {traccarCredsMissing && <Alert variant="destructive"><AlertTriangle className="h-4 w-4" /><AlertTitle>{en ? 'Traccar credentials missing' : 'Faltan Credenciales de Traccar'}</AlertTitle><AlertDescription>{en ? 'An administrator must configure the `TRACCAR_URL`, `TRACCAR_USER`, and `TRACCAR_PASSWORD` secrets to use the import.' : 'Para usar la importación, un administrador debe configurar los secretos `TRACCAR_URL`, `TRACCAR_USER`, y `TRACCAR_PASSWORD`.'}</AlertDescription></Alert>}
-            </div>
-        </TabsContent>
       </Tabs>
 
       <AnimatePresence>

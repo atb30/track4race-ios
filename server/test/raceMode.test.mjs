@@ -65,8 +65,13 @@ test('códigos: normalización', () => {
 test('carrera completa: crear, etapas, invitado, cuenta, mensajes y voz', async () => {
   const t = await setup();
   try {
-    // Solo el admin crea carreras
-    assert.equal((await t.call('admin', { action: 'create', race: { name: 'Vuelta' } }, t.tokens.org)).status, 403);
+    // Crean carreras el admin y los organizadores (el organizador queda como el único organizador de la suya)
+    assert.equal((await t.call('admin', { action: 'create', race: { name: 'Vuelta' } }, t.tokens.team)).status, 403);
+    const own = await t.call('admin', { action: 'create', race: { name: 'Mi carrera', organizer_emails: 'otro@x.es' } }, t.tokens.org);
+    assert.equal(own.status, 200);
+    assert.deepEqual(own.body.race.organizer_emails, ['org@x.es']);
+    const listOrg = await t.call('admin', { action: 'list' }, t.tokens.org);
+    assert.equal(listOrg.body.races.length, 1);
     const created = await t.call('admin', { action: 'create', race: { name: 'Vuelta Prueba', starts_on: '2099-04-12', ends_on: '2099-04-14', organizer_emails: 'org@x.es' } }, t.tokens.admin);
     assert.equal(created.status, 200);
     const race = created.body.race;

@@ -206,8 +206,12 @@ export function createRaceApi({ store, readDb, writeDb, json, body, userFromToke
           json(res, 200, { races, is_admin: user.role === 'admin' }); return true;
         }
         if (action === 'create') {
-          if (user.role !== 'admin') throw fail(403, 'Solo el administrador crea carreras');
-          const race = store.createRace(input.race || {}, user.email);
+          // El administrador y los organizadores crean carreras; el organizador
+          // queda como organizador de la suya (no puede poner a otros).
+          if (user.role !== 'admin' && user.role !== 'organizer') throw fail(403, 'Solo el administrador o un organizador crean carreras');
+          const raceInput = { ...(input.race || {}) };
+          if (user.role !== 'admin') raceInput.organizer_emails = [user.email];
+          const race = store.createRace(raceInput, user.email);
           json(res, 200, { race: { ...summary(race), organizer_emails: race.organizer_emails, quick_messages: race.quick_messages, stage_ids: race.stage_ids } }); return true;
         }
         if (action === 'create-organizer') {

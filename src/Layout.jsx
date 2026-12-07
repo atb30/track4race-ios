@@ -11,6 +11,7 @@ import { useLanguage } from "./lib/LanguageContext";
 // Barra superior (tema Track4Race): logo original, accesos directos a las
 // pantallas principales y el menú Admin con el resto de opciones.
 const NAV_ITEMS = [
+  { page: 'AdminHome', es: 'Inicio', en: 'Home' },
   { page: 'Navigation', es: 'Navegación', en: 'Navigation' },
   { page: 'Routes', es: 'Rutas', en: 'Routes' },
   { page: 'RunnerManagement', es: 'Corredores', en: 'Runners' },
@@ -21,7 +22,7 @@ const NAV_ITEMS = [
 ];
 // Organizador de una carrera (usuario con rol 'organizer'): su panel y sus rutas.
 const ORGANIZER_ITEMS = [
-  { page: 'RaceOrganizer', es: 'Mi carrera', en: 'My race' },
+  { page: 'RaceOrganizer', es: 'Mis carreras', en: 'My races' },
   { page: 'Routes', es: 'Rutas y POIs', en: 'Routes & POIs' },
 ];
 
@@ -66,6 +67,9 @@ export default function Layout({ children, currentPageName }) {
 
   // Equipo que entró con el código de una carrera: solo el mapa de la carrera.
   if (userRole === 'race_guest' && currentPageName !== 'Navigation') return <Navigate to={createPageUrl('Navigation')} replace />;
+  // Al entrar: el administrador principal ve su panel con todas las opciones;
+  // el organizador, sus carreras.
+  if (userRole === 'admin' && location.pathname === '/') return <Navigate to={createPageUrl('AdminHome')} replace />;
   // El organizador entra directamente en su panel.
   if (userRole === 'organizer' && (location.pathname === '/' || currentPageName === 'Navigation')) return <Navigate to={createPageUrl('RaceOrganizer')} replace />;
 

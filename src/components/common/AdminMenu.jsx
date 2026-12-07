@@ -22,6 +22,8 @@ import {
   Route,
   UserCheck,
   Satellite,
+  LayoutGrid,
+  Flag,
 } from 'lucide-react';
 
 export default function AdminMenu() {
@@ -42,6 +44,19 @@ export default function AdminMenu() {
       </DropdownMenuTrigger>
       {/* Increased z-index to ensure the menu appears above the map and other components */}
       <DropdownMenuContent className="bg-white border-slate-200 text-slate-800 w-64 z-[9999]" align="end">
+        <DropdownMenuItem asChild className="cursor-pointer focus:bg-slate-100">
+          <Link to={createPageUrl('AdminHome')} className="flex items-center gap-2 font-semibold">
+            <LayoutGrid className="w-4 h-4 text-[#0F3D7A]" />
+            <span>{en ? 'Control panel' : 'Panel de administración'}</span>
+          </Link>
+        </DropdownMenuItem>
+        <DropdownMenuItem asChild className="cursor-pointer focus:bg-slate-100">
+          <Link to={createPageUrl('RaceOrganizer')} className="flex items-center gap-2">
+            <Flag className="w-4 h-4 text-[#8A4B00]" />
+            <span>{en ? 'Races' : 'Carreras'}</span>
+          </Link>
+        </DropdownMenuItem>
+        <DropdownMenuSeparator className="bg-slate-200" />
         <DropdownMenuLabel>{en ? 'Data Management' : 'Gestión de Datos'}</DropdownMenuLabel>
         <DropdownMenuItem asChild className="cursor-pointer focus:bg-slate-100">
           <Link to={createPageUrl('UploadGpxPage')} className="flex items-center gap-2">

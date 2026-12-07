@@ -1,7 +1,7 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { Link } from "react-router-dom";
+import { Link, useSearchParams } from "react-router-dom";
 import {
-  AlertTriangle, ArrowDown, ArrowUp, Check, CheckCircle2, Copy, Eye, Flag, Info, Loader2, MapPin, Megaphone, Mic,
+  AlertTriangle, ArrowDown, ArrowLeft, ArrowUp, Calendar, Check, ChevronRight, CheckCircle2, Copy, Eye, Flag, Info, Loader2, MapPin, Megaphone, Mic,
   Pencil, Plus, Printer, RefreshCw, Send, Smartphone, Trash2, Undo2, Upload, UserPlus, Users, X,
 } from "lucide-react";
 import { GpxTrack } from "@/entities/all";
@@ -22,14 +22,33 @@ const btn = "inline-flex h-10 items-center justify-center gap-2 rounded-xl borde
 const btnPrimary = "inline-flex h-10 items-center justify-center gap-2 rounded-xl bg-[#0F3D7A] px-4 text-sm font-bold text-white hover:bg-[#0B2F5E] disabled:opacity-50";
 const heading = { fontFamily: "'Space Grotesk', Inter, sans-serif" };
 
+// Estado de una carrera según sus fechas (día de Madrid).
+export function raceStatus(race) {
+  if (race?.archived) return "archived";
+  const today = new Date().toLocaleDateString("sv-SE", { timeZone: "Europe/Madrid" });
+  if (!race?.starts_on) return "draft";
+  if (race.starts_on > today) return "upcoming";
+  if ((race.ends_on || race.starts_on) < today) return "finished";
+  return "live";
+}
+const STATUS = {
+  live: { es: "En curso", en: "Live", cls: "bg-[#E7F6EC] text-[#15803D]", dot: true },
+  upcoming: { es: "Próxima", en: "Upcoming", cls: "bg-[#E3ECF8] text-[#0F3D7A]" },
+  draft: { es: "Sin fechas", en: "No dates", cls: "bg-[#F3F5F8] text-[#5B6474]" },
+  finished: { es: "Terminada", en: "Finished", cls: "bg-[#F3F5F8] text-[#5B6474]" },
+  archived: { es: "Archivada", en: "Archived", cls: "bg-[#F3F5F8] text-[#5B6474]" },
+};
+
 export default function RaceOrganizer() {
   const { user } = useAuth();
   const { language } = useLanguage();
   const en = language === "en";
   const [races, setRaces] = useState(null);
   const [isAdmin, setIsAdmin] = useState(false);
-  const [raceId, setRaceId] = useState(() => { try { return localStorage.getItem("track4race:organizer-race"); } catch { return null; } });
-  const [tab, setTab] = useState("messages");
+  // ?race=ID abre una carrera; sin él, la pantalla de inicio con todas.
+  const [params, setParams] = useSearchParams();
+  const raceId = params.get("race");
+  const [tab, setTab] = useState(() => params.get("tab") || "messages");
   const [error, setError] = useState("");
   const [creating, setCreating] = useState(false);
 
@@ -41,58 +60,121 @@ export default function RaceOrganizer() {
   }, []);
   useEffect(() => { load(); }, [load]);
 
-  const race = useMemo(() => races?.find((r) => r.id === raceId) || races?.[0] || null, [races, raceId]);
-  useEffect(() => { if (race) try { localStorage.setItem("track4race:organizer-race", race.id); } catch { /* nada */ } }, [race]);
+  const race = useMemo(() => (raceId && races?.find((r) => r.id === raceId)) || null, [races, raceId]);
+  const openRace = (id, t) => { if (t) setTab(t); setParams(id ? { race: id } : {}); };
   const replaceRace = (updated) => setRaces((prev) => prev.map((r) => (r.id === updated.id ? { ...r, ...updated } : r)));
 
-  if (races === null) return <LoadingScreen message={en ? "Loading your race…" : "Cargando tu carrera…"} />;
+  if (races === null) return <LoadingScreen message={en ? "Loading your races…" : "Cargando tus carreras…"} />;
 
+  if (!race) {
+    return (
+      <>
+        <RacesHome races={races} en={en} isAdmin={isAdmin} user={user} error={error} onOpen={openRace} onCreate={() => setCreating(true)} />
+        {creating && <CreateRace en={en} isAdmin={isAdmin} onClose={() => setCreating(false)} onCreated={(r) => { setCreating(false); load().then(() => openRace(r.id, "race")); }} />}
+      </>
+    );
+  }
+
+  const status = STATUS[raceStatus(race)];
   const tabs = [["race", en ? "Race" : "Carrera", Flag], ["messages", en ? "Messages" : "Mensajes", Megaphone], ["teams", en ? "Teams" : "Equipos", Users]];
   return (
     <div className="mx-auto max-w-7xl px-3 py-4 sm:px-6 sm:py-6">
+      <button type="button" onClick={() => openRace(null)} className="mb-2 inline-flex items-center gap-1.5 text-sm font-semibold text-[#1E5BB8]"><ArrowLeft className="h-4 w-4" />{en ? "My races" : "Mis carreras"}</button>
       <div className="mb-4 flex flex-wrap items-end gap-3">
         <div className="min-w-0 flex-1">
-          <div className="text-xs font-bold uppercase tracking-wider text-[#15803D]">{en ? "Organiser panel" : "Panel del organizador"}</div>
-          {race ? (
-            <>
-              <h1 className="truncate text-2xl font-bold sm:text-[28px]" style={heading}>{race.name}</h1>
-              <p className="text-sm text-[#5B6474]">{[raceDates(race, en), `${race.stages.length} ${race.stages.length === 1 ? (en ? "stage" : "etapa") : (en ? "stages" : "etapas")}`, `${en ? "Code" : "Código"} ${race.code}`].filter(Boolean).join(" · ")}</p>
-            </>
-          ) : <h1 className="text-2xl font-bold" style={heading}>{en ? "Races" : "Carreras"}</h1>}
+          <div className="flex items-center gap-2">
+            <span className={`rounded-full px-2.5 py-0.5 text-[11px] font-bold ${status.cls}`}>{status.dot ? "● " : ""}{en ? status.en : status.es}</span>
+          </div>
+          <h1 className="truncate text-2xl font-bold sm:text-[28px]" style={heading}>{race.name}</h1>
+          <p className="text-sm text-[#5B6474]">{[raceDates(race, en), `${race.stages.length} ${race.stages.length === 1 ? (en ? "stage" : "etapa") : (en ? "stages" : "etapas")}`, `${en ? "Code" : "Código"} ${race.code}`].filter(Boolean).join(" · ")}</p>
         </div>
-        {races.length > 1 && (
-          <select value={race?.id || ""} onChange={(e) => setRaceId(e.target.value)} aria-label={en ? "Race" : "Carrera"} className="h-10 rounded-xl border border-[#E3E7ED] bg-white px-3 text-sm font-semibold">
-            {races.map((r) => <option key={r.id} value={r.id}>{r.name}{r.archived ? (en ? " (archived)" : " (archivada)") : ""}</option>)}
-          </select>
-        )}
-        {isAdmin && <button type="button" className={btnPrimary} onClick={() => setCreating(true)}><Plus className="h-4 w-4" />{en ? "New race" : "Nueva carrera"}</button>}
       </div>
 
       {error && <p className="mb-3 rounded-xl bg-red-50 p-3 text-sm text-red-700">{error}</p>}
 
-      {!race ? (
-        <div className={`${card} py-12 text-center`}>
-          <Flag className="mx-auto mb-3 h-10 w-10 text-[#8A4B00]" />
-          <p className="text-lg font-bold">{en ? "No races yet" : "Todavía no hay carreras"}</p>
-          <p className="mt-1 text-sm text-[#5B6474]">{isAdmin ? (en ? "Create the first one and assign its organiser." : "Crea la primera y asígnale su organizador.") : (en ? "Track4Race will assign your race to your user." : "Track4Race asignará tu carrera a tu usuario.")}</p>
-        </div>
-      ) : (
-        <>
-          <div className="mb-4 inline-flex gap-1 rounded-[13px] bg-[#E9ECF1] p-1" role="tablist">
-            {tabs.map(([key, label, Icon]) => (
-              <button key={key} type="button" role="tab" aria-selected={tab === key} onClick={() => setTab(key)}
-                className={`flex h-10 items-center gap-2 rounded-[10px] px-3.5 text-sm font-bold sm:px-4 ${tab === key ? "bg-white text-[#111827] shadow-sm" : "text-[#5B6474] hover:text-[#111827]"}`}>
-                <Icon className="h-4 w-4" />{label}
-              </button>
-            ))}
-          </div>
-          {tab === "race" && <RaceSetup race={race} en={en} user={user} isAdmin={isAdmin} onChange={replaceRace} onDeleted={() => { setRaceId(null); load(); }} />}
-          {tab === "messages" && <Messages race={race} en={en} onRaceChange={replaceRace} />}
-          {tab === "teams" && <Teams race={race} en={en} onChange={replaceRace} />}
-        </>
-      )}
+      <div className="mb-4 inline-flex gap-1 rounded-[13px] bg-[#E9ECF1] p-1" role="tablist">
+        {tabs.map(([key, label, Icon]) => (
+          <button key={key} type="button" role="tab" aria-selected={tab === key} onClick={() => setTab(key)}
+            className={`flex h-10 items-center gap-2 rounded-[10px] px-3.5 text-sm font-bold sm:px-4 ${tab === key ? "bg-white text-[#111827] shadow-sm" : "text-[#5B6474] hover:text-[#111827]"}`}>
+            <Icon className="h-4 w-4" />{label}
+          </button>
+        ))}
+      </div>
+      {tab === "race" && <RaceSetup race={race} en={en} user={user} isAdmin={isAdmin} onChange={replaceRace} onDeleted={() => { openRace(null); load(); }} />}
+      {tab === "messages" && <Messages race={race} en={en} onRaceChange={replaceRace} />}
+      {tab === "teams" && <Teams race={race} en={en} onChange={replaceRace} />}
+    </div>
+  );
+}
 
-      {creating && <CreateRace en={en} onClose={() => setCreating(false)} onCreated={(r) => { setCreating(false); setRaceId(r.id); setTab("race"); load(); }} />}
+// ============================================================ Inicio: mis carreras
+function RacesHome({ races, en, isAdmin, user, error, onOpen, onCreate }) {
+  const order = { live: 0, upcoming: 1, draft: 2, finished: 3, archived: 4 };
+  const sorted = [...races].sort((a, b) => order[raceStatus(a)] - order[raceStatus(b)] || String(a.starts_on || "").localeCompare(String(b.starts_on || "")));
+  const live = sorted.filter((r) => raceStatus(r) === "live");
+  const rest = sorted.filter((r) => raceStatus(r) !== "live");
+  const first = String(user?.full_name || "").split(" ")[0];
+  return (
+    <div className="mx-auto max-w-5xl px-4 py-5 sm:px-6 sm:py-8">
+      <div className="text-xs font-bold uppercase tracking-wider text-[#15803D]">{isAdmin ? (en ? "Race administration" : "Administración de carreras") : (en ? "Race organiser" : "Organizador de carreras")}</div>
+      <h1 className="text-[28px] font-bold leading-tight sm:text-[32px]" style={heading}>{isAdmin ? (en ? "Races" : "Carreras") : first ? (en ? `Hi, ${first}` : `Hola, ${first}`) : (en ? "My races" : "Mis carreras")}</h1>
+      <p className="mt-1 text-sm text-[#5B6474]">{en ? "Create a race or open the one you are running." : "Crea una carrera o entra en la que tienes en curso."}</p>
+      {error && <p className="mt-3 rounded-xl bg-red-50 p-3 text-sm text-red-700">{error}</p>}
+
+      <div className="mt-5 grid gap-3 sm:grid-cols-2">
+        {live[0] ? (
+          <button type="button" onClick={() => onOpen(live[0].id, "messages")} className="flex min-h-[120px] items-center gap-4 rounded-[20px] bg-[#0F3D7A] p-5 text-left text-white shadow-sm hover:bg-[#0B2F5E]">
+            <span className="flex h-14 w-14 shrink-0 items-center justify-center rounded-2xl bg-white/15"><Megaphone className="h-7 w-7" /></span>
+            <span className="min-w-0 flex-1">
+              <span className="block text-xs font-bold uppercase tracking-wider text-white/75">● {en ? "Race in progress" : "Carrera en curso"}</span>
+              <span className="mt-0.5 block truncate text-xl font-bold" style={heading}>{live[0].name}</span>
+              <span className="block text-sm text-white/80">{en ? "Send messages and see the teams" : "Mandar mensajes y ver los equipos"}</span>
+            </span>
+            <ChevronRight className="h-6 w-6 shrink-0" />
+          </button>
+        ) : (
+          <div className="flex min-h-[120px] items-center gap-4 rounded-[20px] border border-dashed border-[#C9D3DF] bg-white p-5">
+            <span className="flex h-14 w-14 shrink-0 items-center justify-center rounded-2xl bg-[#F3F5F8] text-[#5B6474]"><Megaphone className="h-7 w-7" /></span>
+            <span className="text-sm text-[#5B6474]">{en ? "No race in progress today. When one starts, it appears here." : "Hoy no hay ninguna carrera en curso. Cuando empiece una, aparecerá aquí."}</span>
+          </div>
+        )}
+        <button type="button" onClick={onCreate} className="flex min-h-[120px] items-center gap-4 rounded-[20px] border border-[#F2C27B] bg-[#FFF7EA] p-5 text-left shadow-sm hover:bg-[#FFEFD6]">
+          <span className="flex h-14 w-14 shrink-0 items-center justify-center rounded-2xl bg-[#FFF1D6] text-[#8A4B00]"><Plus className="h-7 w-7" /></span>
+          <span className="min-w-0 flex-1">
+            <span className="block text-xl font-bold" style={heading}>{en ? "Create a race" : "Crear carrera"}</span>
+            <span className="block text-sm text-[#5B6474]">{en ? "Name, dates and stages. You get the code and the QR for the teams." : "Nombre, fechas y etapas. Te da el código y el QR para los equipos."}</span>
+          </span>
+          <ChevronRight className="h-6 w-6 shrink-0 text-[#8A4B00]" />
+        </button>
+      </div>
+
+      {sorted.length > 0 && (
+        <section className="mt-7">
+          <h2 className="mb-2.5 text-xs font-extrabold uppercase tracking-wider text-[#5B6474]">{isAdmin ? (en ? "All races" : "Todas las carreras") : (en ? "My races" : "Mis carreras")}</h2>
+          <ul className="space-y-2">
+            {[...live, ...rest].map((r) => {
+              const st = STATUS[raceStatus(r)];
+              return (
+                <li key={r.id}>
+                  <button type="button" onClick={() => onOpen(r.id, raceStatus(r) === "live" ? "messages" : "race")} className="flex w-full items-center gap-3 rounded-[16px] border border-[#E3E7ED] bg-white p-3.5 text-left hover:bg-[#F7F8FA]">
+                    <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-[#FFF1D6] text-[#8A4B00]"><Flag className="h-5 w-5" /></span>
+                    <span className="min-w-0 flex-1">
+                      <span className="block truncate font-bold">{r.name}</span>
+                      <span className="flex flex-wrap items-center gap-x-3 text-xs text-[#5B6474]">
+                        {raceDates(r, en) && <span className="inline-flex items-center gap-1"><Calendar className="h-3.5 w-3.5" />{raceDates(r, en)}</span>}
+                        <span>{r.stages.length} {r.stages.length === 1 ? (en ? "stage" : "etapa") : (en ? "stages" : "etapas")}</span>
+                        <span>{en ? "Code" : "Código"} {r.code}</span>
+                      </span>
+                    </span>
+                    <span className={`shrink-0 rounded-full px-2.5 py-1 text-xs font-bold ${st.cls}`}>{st.dot ? "● " : ""}{en ? st.en : st.es}</span>
+                    <ChevronRight className="h-5 w-5 shrink-0 text-[#5B6474]" />
+                  </button>
+                </li>
+              );
+            })}
+          </ul>
+        </section>
+      )}
     </div>
   );
 }
@@ -208,7 +290,7 @@ function RaceSetup({ race, en, user, isAdmin, onChange, onDeleted }) {
   );
 }
 
-function CreateRace({ en, onClose, onCreated }) {
+function CreateRace({ en, isAdmin, onClose, onCreated }) {
   const [form, setForm] = useState({ name: "", organizer_name: "", starts_on: "", ends_on: "", organizer_emails: "" });
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
@@ -229,7 +311,7 @@ function CreateRace({ en, onClose, onCreated }) {
           <label className="block text-xs font-semibold text-[#5B6474]">{en ? "First day" : "Primer día"}<input type="date" required className={`${inputCls} mt-1`} value={form.starts_on} onChange={(e) => setForm({ ...form, starts_on: e.target.value })} /></label>
           <label className="block text-xs font-semibold text-[#5B6474]">{en ? "Last day" : "Último día"}<input type="date" className={`${inputCls} mt-1`} value={form.ends_on} onChange={(e) => setForm({ ...form, ends_on: e.target.value })} /></label>
         </div>
-        <label className="block text-xs font-semibold text-[#5B6474]">{en ? "Organiser users (emails, optional)" : "Usuarios organizadores (emails, opcional)"}<input className={`${inputCls} mt-1`} value={form.organizer_emails} onChange={(e) => setForm({ ...form, organizer_emails: e.target.value })} /></label>
+        {isAdmin && <label className="block text-xs font-semibold text-[#5B6474]">{en ? "Organiser users (emails, optional)" : "Usuarios organizadores (emails, opcional)"}<input className={`${inputCls} mt-1`} value={form.organizer_emails} onChange={(e) => setForm({ ...form, organizer_emails: e.target.value })} /></label>}
         {error && <p className="text-sm text-red-600">{error}</p>}
         <button className={`${btnPrimary} h-12 w-full`} disabled={busy}>{busy ? <Loader2 className="h-4 w-4 animate-spin" /> : <Plus className="h-4 w-4" />}{en ? "Create race" : "Crear carrera"}</button>
       </form>

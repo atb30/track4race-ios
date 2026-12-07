@@ -2370,6 +2370,20 @@ export default function Navigation() {
                 </Link>
               )}
 
+              {/* Mi equipo: usuarios (no admin) con algún equipo asociado gestionan sus corredores */}
+              {user && user.role !== 'admin' && teams.some((team) => Array.isArray(team.allowed_user_emails) && team.allowed_user_emails.some((email) => String(email).toLowerCase() === String(user.email || '').toLowerCase())) && (
+                <Link to={createPageUrl("MyTeam")}>
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    className="flex items-center gap-1 sm:gap-2 border-[#0F3D7A]/30 bg-[#E3ECF8] hover:bg-[#d4e2f5] text-[#0F3D7A] px-2 sm:px-3"
+                  >
+                    <Users className="w-3 h-3 sm:w-4 sm:h-4" />
+                    <span className="hidden sm:inline">{language === 'en' ? 'My team' : 'Mi equipo'}</span>
+                  </Button>
+                </Link>
+              )}
+
               {/* Cerrar sesión (para volver a entrar con otro usuario o liberar el usuario) */}
               {user && <LogoutButton showLabel className="h-8 sm:h-9" />}
 

@@ -9,6 +9,7 @@ import GpsDeviceManagement from './pages/GpsDeviceManagement';
 import RoutePoiManagement from './pages/RoutePoiManagement';
 import AppSettings from './pages/AppSettings';
 import RoutePlanner from './pages/RoutePlanner';
+import MyTeam from './pages/MyTeam';
 import __Layout from './Layout.jsx';
 
 
@@ -24,6 +25,7 @@ export const PAGES = {
     "RoutePoiManagement": RoutePoiManagement,
     "AppSettings": AppSettings,
     "RoutePlanner": RoutePlanner,
+    "MyTeam": MyTeam,
 }
 
 export const pagesConfig = {

@@ -9,12 +9,12 @@ import { UserCheck, X, Save } from "lucide-react";
 import { motion } from "framer-motion";
 import { useLanguage } from "@/lib/LanguageContext";
 
-export default function RunnerForm({ runner, teams, onSave, onCancel }) {
+export default function RunnerForm({ runner, teams, onSave, onCancel, defaultTeamId = "" }) {
   const { language } = useLanguage(); const en = language === 'en';
   const [formData, setFormData] = useState({
     name: "",
     device_id: "",
-    team_id: "",
+    team_id: defaultTeamId,
     phone_number: "",
     notes: "",
     is_active: true

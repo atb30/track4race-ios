@@ -6,6 +6,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { handleLocation4RaceFunction } from './location4race.mjs';
 import { handleRoutePlannerFunction } from './routePlanner.mjs';
+import { handleTeamRunnersFunction, userCanManageDevice } from './teamRunners.mjs';
 import { TraccarLive } from './liveTraccar.mjs';
 import { ActiveRoutes, SseHub, buildLookups, filterForUser, historyRecord, mapRunner, telemetryNumber } from './liveRunners.mjs';
 import { RunnerHistory } from './runnerHistory.mjs';
@@ -275,7 +276,9 @@ function liveRunnersStream(req, res, url) {
 
 async function entityApi(req, res, user, entity, action) {
   if (!entities.includes(entity)) return json(res, 404, { error: 'Entidad desconocida' });
-  if (entity === 'GpsDevice' && ['create', 'update', 'delete'].includes(action)) assertAdmin(user);
+  // Corredores, equipos y dispositivos solo los cambia el admin por aquí; los
+  // usuarios de un equipo gestionan los suyos con la función teamRunners.
+  if (['GpsDevice', 'Runner', 'Team'].includes(entity) && ['create', 'update', 'delete'].includes(action)) assertAdmin(user);
   const input = await body(req); const db = readDb(); const collection = db[entity];
   if (action === 'list') {
     const source = entity === 'RunnerLocation' ? await runnerHistory.readAll() : collection;
@@ -309,6 +312,31 @@ async function entityApi(req, res, user, entity, action) {
   return json(res, 404, { error: 'Acción desconocida' });
 }
 
+// Alta de un dispositivo en Traccar (si ya existe, no se duplica). → { status, body }
+async function registerTraccarDeviceRemote({ uniqueId, name: deviceName, category = 'gps' }) {
+  const reply = (status, payload) => ({ status, body: payload });
+  const normalizedId = String(uniqueId || '').trim();
+  if (!normalizedId) return reply(400, { error: 'uniqueId es obligatorio' });
+  const traccarUrl = process.env.TRACCAR_URL;
+  const traccarUser = process.env.TRACCAR_USER;
+  const traccarPassword = process.env.TRACCAR_PASSWORD;
+  if (!traccarUrl || !traccarUser || !traccarPassword) return reply(503, { error: 'TRACCAR_URL, TRACCAR_USER y TRACCAR_PASSWORD no están configurados' });
+  const baseUrl = String(traccarUrl).replace(/\/+$/, '').replace(/\/login\/?$/, '').replace(/\/api\/?$/, '');
+  const auth = await fetch(`${baseUrl}/api/session`, { method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded', Accept: 'application/json' }, body: new URLSearchParams({ email: traccarUser, password: traccarPassword }) });
+  if (!auth.ok) return reply(502, { error: `Autenticación Traccar fallida (${auth.status})` });
+  const cookie = auth.headers.get('set-cookie');
+  if (!cookie) return reply(502, { error: 'Traccar no devolvió sesión' });
+  const headers = { Cookie: cookie, Accept: 'application/json', 'Content-Type': 'application/json' };
+  const devicesResponse = await fetch(`${baseUrl}/api/devices`, { headers });
+  if (!devicesResponse.ok) return reply(502, { error: `No se pueden consultar dispositivos Traccar (${devicesResponse.status})` });
+  const devices = await devicesResponse.json();
+  const existing = devices.find((device) => String(device.uniqueId).trim() === normalizedId);
+  if (existing) return reply(200, { created: false, device: existing });
+  const created = await fetch(`${baseUrl}/api/devices`, { method: 'POST', headers, body: JSON.stringify({ name: deviceName || normalizedId, uniqueId: normalizedId, category }) });
+  if (!created.ok) return reply(502, { error: `No se puede crear el dispositivo Traccar (${created.status})`, detail: await created.text() });
+  return reply(200, { created: true, device: await created.json() });
+}
+
 async function functionsApi(req, res, user, name) {
   if (name === 'getTraccarData') {
     // Respaldo del SSE: responde desde la caché en memoria del vivo (sin
@@ -327,27 +355,13 @@ async function functionsApi(req, res, user, name) {
   }
   if (name === 'registerTraccarDevice') {
     assertAdmin(user);
-    const { uniqueId, name: deviceName, category = 'gps' } = await body(req);
-    const normalizedId = String(uniqueId || '').trim();
-    if (!normalizedId) return json(res, 400, { error: 'uniqueId es obligatorio' });
-    const traccarUrl = process.env.TRACCAR_URL;
-    const traccarUser = process.env.TRACCAR_USER;
-    const traccarPassword = process.env.TRACCAR_PASSWORD;
-    if (!traccarUrl || !traccarUser || !traccarPassword) return json(res, 503, { error: 'TRACCAR_URL, TRACCAR_USER y TRACCAR_PASSWORD no están configurados' });
-    const baseUrl = String(traccarUrl).replace(/\/+$/, '').replace(/\/login\/?$/, '').replace(/\/api\/?$/, '');
-    const auth = await fetch(`${baseUrl}/api/session`, { method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded', Accept: 'application/json' }, body: new URLSearchParams({ email: traccarUser, password: traccarPassword }) });
-    if (!auth.ok) return json(res, 502, { error: `Autenticación Traccar fallida (${auth.status})` });
-    const cookie = auth.headers.get('set-cookie');
-    if (!cookie) return json(res, 502, { error: 'Traccar no devolvió sesión' });
-    const headers = { Cookie: cookie, Accept: 'application/json', 'Content-Type': 'application/json' };
-    const devicesResponse = await fetch(`${baseUrl}/api/devices`, { headers });
-    if (!devicesResponse.ok) return json(res, 502, { error: `No se pueden consultar dispositivos Traccar (${devicesResponse.status})` });
-    const devices = await devicesResponse.json();
-    const existing = devices.find((device) => String(device.uniqueId).trim() === normalizedId);
-    if (existing) return json(res, 200, { created: false, device: existing });
-    const created = await fetch(`${baseUrl}/api/devices`, { method: 'POST', headers, body: JSON.stringify({ name: deviceName || normalizedId, uniqueId: normalizedId, category }) });
-    if (!created.ok) return json(res, 502, { error: `No se puede crear el dispositivo Traccar (${created.status})`, detail: await created.text() });
-    return json(res, 200, { created: true, device: await created.json() });
+    const result = await registerTraccarDeviceRemote(await body(req));
+    return json(res, result.status, result.body);
+  }
+  if (name === 'teamRunners') {
+    // «Mi equipo»: corredores y dispositivos de los equipos del usuario (teamRunners.mjs).
+    const result = await handleTeamRunnersFunction({ name, input: await body(req), user, readDb, writeDb, registerDevice: registerTraccarDeviceRemote });
+    return json(res, result.status, result.body);
   }
   if (name === 'planRoute' || name === 'snapRouteToMap') {
     // Crear / editar rutas (planificador tipo plotaroute): ver routePlanner.mjs.
@@ -427,10 +441,11 @@ async function functionsApi(req, res, user, name) {
 
   if (name === 'sensorControl') {
     // Panel de Track4Race: ver y mandar órdenes a los sensores de un iPhone.
-    assertAdmin(user);
     const input = await body(req);
     const deviceId = String(input.deviceId || '').toUpperCase();
     if (!DEVICE_ID.test(deviceId)) return json(res, 400, { error: 'Este dispositivo no es de Location4Race' });
+    // Admin o usuario del equipo del corredor al que pertenece el dispositivo.
+    if (!userCanManageDevice(readDb(), user, deviceId)) return json(res, 403, { error: 'Solo administradores o el equipo del corredor' });
     if (input.action && input.action !== 'get') sensorControl.enqueue(deviceId, input.action, input.sensorIds, user.email);
     return json(res, 200, sensorControl.state(deviceId));
   }

@@ -4,7 +4,7 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Alert, AlertDescription } from "@/components/ui/alert";
-import { Search, Users, Lock, Shield, UserMinus, Info, Save, Route as RouteIcon, Upload, UserCheck } from "lucide-react"; // Added Upload
+import { Search, Users, Lock, Shield, UserMinus, Info, Save, Route as RouteIcon, Upload, UserCheck, UserPlus, Trash2, X, Flag, Loader2 } from "lucide-react"; // Added Upload
 import { createPageUrl } from "@/utils";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { motion, AnimatePresence } from "framer-motion";
@@ -114,10 +114,18 @@ export default function UserManagement() {
   const [selectedAvailableTeams, setSelectedAvailableTeams] = useState([]);
   const [selectedAccessTeams, setSelectedAccessTeams] = useState([]);
 
+  // Alta y baja de usuarios, tipo de usuario y buscador.
+  const [me, setMe] = useState(null);
+  const [userQuery, setUserQuery] = useState("");
+  const [newUser, setNewUser] = useState(null);
+  const [newUserError, setNewUserError] = useState("");
+  const [savingNewUser, setSavingNewUser] = useState(false);
+
   useEffect(() => {
     const checkUserAndLoadData = async () => {
       try {
         const user = await base44.auth.me();
+        setMe(user);
         setUserRole(user.role);
         if (user.role !== 'admin') {
           window.location.href = createPageUrl("Routes");
@@ -346,6 +354,39 @@ export default function UserManagement() {
     }
   };
 
+  // Tipo de usuario: usuario normal, organizador de carreras o administrador.
+  const ROLE_LABEL = { user: en ? 'User' : 'Usuario', organizer: en ? 'Race organiser' : 'Organizador de carreras', admin: en ? 'Administrator' : 'Administrador' };
+  const handleSetRole = async (user, role) => {
+    if (role === (user.role || 'user')) return;
+    if (!confirm(en ? `Change ${user.full_name || user.email} to «${ROLE_LABEL[role]}»?` : `¿Cambiar a ${user.full_name || user.email} a «${ROLE_LABEL[role]}»?`)) return;
+    try {
+      await User.update(user.id, { role, ...(role === 'organizer' ? { can_upload_routes: true } : {}) });
+      if (role === 'admin') { setSelectedUserId(""); setSelectedUserIdTeams(""); }
+      await loadData();
+    } catch (error) { alert(error.message || (en ? 'Error changing the user type.' : 'Error al cambiar el tipo de usuario.')); }
+  };
+  const handleDeleteUser = async (user) => {
+    if (user.id === me?.id) return;
+    if (!confirm(en ? `Delete the user ${user.email}? They will no longer be able to sign in.` : `¿Borrar el usuario ${user.email}? Ya no podrá entrar en la app.`)) return;
+    try {
+      await User.delete(user.id);
+      if (selectedUserId === user.id) setSelectedUserId("");
+      if (selectedUserIdTeams === user.id) setSelectedUserIdTeams("");
+      await loadData();
+    } catch (error) { alert(error.message || (en ? 'Error deleting the user.' : 'Error al borrar el usuario.')); }
+  };
+  const handleCreateUser = async (event) => {
+    event.preventDefault();
+    setSavingNewUser(true); setNewUserError("");
+    try {
+      if (newUser.password.length < 10) throw new Error(en ? 'The password needs at least 10 characters.' : 'La contraseña necesita al menos 10 caracteres.');
+      if (allUsers.some((u) => String(u.email).toLowerCase() === newUser.email.trim().toLowerCase())) throw new Error(en ? 'There is already a user with that email.' : 'Ya existe un usuario con ese email.');
+      await User.create({ email: newUser.email.trim().toLowerCase(), full_name: newUser.full_name.trim() || newUser.email.trim(), password: newUser.password, role: newUser.role, can_upload_routes: newUser.role !== 'user' });
+      setNewUser(null);
+      await loadData();
+    } catch (error) { setNewUserError(error.message); } finally { setSavingNewUser(false); }
+  };
+
   // NEW: Toggle upload routes permission
   const handleToggleUploadPermission = async (userId, currentValue) => {
     const newValue = !currentValue;
@@ -390,8 +431,11 @@ export default function UserManagement() {
     );
   }
 
-  const adminUsers = allUsers.filter(u => u.role === 'admin');
-  const regularUsers = allUsers.filter(u => u.role !== 'admin');
+  const uq = userQuery.trim().toLowerCase();
+  const matchesQuery = (u) => !uq || `${u.full_name || ''} ${u.email || ''}`.toLowerCase().includes(uq);
+  const adminUsers = allUsers.filter(u => u.role === 'admin' && matchesQuery(u));
+  const regularUsers = allUsers.filter(u => u.role !== 'admin' && matchesQuery(u))
+    .sort((a, b) => (a.role === 'organizer' ? 0 : 1) - (b.role === 'organizer' ? 0 : 1) || String(a.full_name || a.email).localeCompare(String(b.full_name || b.email), 'es'));
 
   return (
     <div className="max-w-7xl mx-auto py-5 sm:py-6 px-4 sm:px-6">
@@ -406,6 +450,44 @@ export default function UserManagement() {
           </p>
         </div>
       </div>
+      <div className="mb-5 flex flex-wrap items-center gap-2">
+        <label className="flex h-10 min-w-[200px] flex-1 items-center gap-2 rounded-xl border border-[#E3E7ED] bg-white px-3 sm:max-w-sm">
+          <Search className="h-4 w-4 shrink-0 text-[#5B6474]" />
+          <input type="search" value={userQuery} onChange={(e) => setUserQuery(e.target.value)} placeholder={en ? 'Search user…' : 'Buscar usuario…'} aria-label={en ? 'Search user' : 'Buscar usuario'}
+            className="min-w-0 flex-1 bg-transparent text-sm outline-none" style={{ height: '100%', border: 0, padding: 0 }} />
+        </label>
+        <Button className="ml-auto h-10 bg-[#0F3D7A] hover:bg-[#0B2F5E]" onClick={() => { setNewUserError(""); setNewUser({ full_name: '', email: '', password: '', role: 'user' }); }}>
+          <UserPlus className="w-4 h-4 mr-2" />{en ? 'New user' : 'Nuevo usuario'}
+        </Button>
+      </div>
+      {newUser && (
+        <div className="fixed inset-0 z-[3000] flex items-end justify-center bg-[#111827]/40 p-3 sm:items-center" role="dialog" aria-modal="true" aria-label={en ? 'New user' : 'Nuevo usuario'}>
+          <form onSubmit={handleCreateUser} className="w-full max-w-md space-y-3 rounded-[22px] bg-white p-5 shadow-2xl sm:p-6">
+            <div className="flex items-center gap-3">
+              <span className="flex h-11 w-11 items-center justify-center rounded-[13px] bg-[#E3ECF8] text-[#0F3D7A]"><UserPlus className="h-5 w-5" /></span>
+              <h2 className="flex-1 text-xl font-bold">{en ? 'New user' : 'Nuevo usuario'}</h2>
+              <button type="button" onClick={() => setNewUser(null)} aria-label={en ? 'Close' : 'Cerrar'} className="flex h-9 w-9 items-center justify-center rounded-full hover:bg-[#F3F5F8]"><X className="h-5 w-5" /></button>
+            </div>
+            <div>
+              <span className="mb-1.5 block text-xs font-semibold text-[#5B6474]">{en ? 'Type' : 'Tipo de usuario'}</span>
+              <div className="grid grid-cols-3 gap-1.5" role="radiogroup">
+                {[['user', en ? 'User' : 'Usuario', Users], ['organizer', en ? 'Organiser' : 'Organizador', Flag], ['admin', 'Admin', Shield]].map(([value, label, Icon]) => (
+                  <button key={value} type="button" role="radio" aria-checked={newUser.role === value} onClick={() => setNewUser({ ...newUser, role: value })}
+                    className={`flex h-14 flex-col items-center justify-center gap-0.5 rounded-xl border text-xs font-bold ${newUser.role === value ? 'border-[#0F3D7A] bg-[#E3ECF8] text-[#0F3D7A]' : 'border-[#E3E7ED] text-[#5B6474]'}`}>
+                    <Icon className="h-4 w-4" />{label}
+                  </button>
+                ))}
+              </div>
+              <p className="mt-1.5 text-xs text-[#5B6474]">{newUser.role === 'organizer' ? (en ? 'Creates and runs their own races and sends messages to the teams.' : 'Crea y lleva sus propias carreras y manda mensajes a los equipos.') : newUser.role === 'admin' ? (en ? 'Full access to everything.' : 'Acceso completo a todo.') : (en ? 'A team: their routes and runners, with the access you give them.' : 'Un equipo: sus rutas y corredores, con los accesos que le des.')}</p>
+            </div>
+            <label className="block text-xs font-semibold text-[#5B6474]">{en ? 'Name' : 'Nombre'}<input className="mt-1 h-11 w-full rounded-xl border border-[#E3E7ED] px-3 text-[15px]" value={newUser.full_name} onChange={(e) => setNewUser({ ...newUser, full_name: e.target.value })} /></label>
+            <label className="block text-xs font-semibold text-[#5B6474]">Email<input type="email" required className="mt-1 h-11 w-full rounded-xl border border-[#E3E7ED] px-3 text-[15px]" value={newUser.email} onChange={(e) => setNewUser({ ...newUser, email: e.target.value })} /></label>
+            <label className="block text-xs font-semibold text-[#5B6474]">{en ? 'Password (10+ characters)' : 'Contraseña (mín. 10 caracteres)'}<input type="password" required minLength={10} autoComplete="new-password" className="mt-1 h-11 w-full rounded-xl border border-[#E3E7ED] px-3 text-[15px]" value={newUser.password} onChange={(e) => setNewUser({ ...newUser, password: e.target.value })} /></label>
+            {newUserError && <p className="text-sm text-red-600" role="alert">{newUserError}</p>}
+            <Button type="submit" disabled={savingNewUser} className="h-12 w-full bg-[#0F3D7A] text-[15px] hover:bg-[#0B2F5E]">{savingNewUser ? <Loader2 className="h-4 w-4 animate-spin" /> : <><UserPlus className="w-4 h-4 mr-2" />{en ? 'Create user' : 'Crear usuario'}</>}</Button>
+          </form>
+        </div>
+      )}
 
 
       {/* Dos columnas: usuarios a la izquierda, permisos a la derecha */}
@@ -456,7 +538,7 @@ export default function UserManagement() {
                   key={user.id}
                   role="button"
                   tabIndex={0}
-                  onClick={(event) => { if (!event.target.closest('button')) { setSelectedUserId(user.id); setSelectedUserIdTeams(user.id); } }}
+                  onClick={(event) => { if (!event.target.closest('button, select')) { setSelectedUserId(user.id); setSelectedUserIdTeams(user.id); } }}
                   onKeyDown={(event) => { if (event.key === 'Enter') { setSelectedUserId(user.id); setSelectedUserIdTeams(user.id); } }}
                   className={`flex flex-col p-3 rounded-xl border gap-2.5 cursor-pointer transition-colors ${selectedUserId === user.id ? 'bg-[#E3ECF8] border-[#C9D8EF]' : 'bg-white border-[#E3E7ED] hover:bg-[#F7F8FA]'}`}
                 >
@@ -481,6 +563,8 @@ export default function UserManagement() {
                       </Badge>
                     )}
                   </div>
+                  <button type="button" onClick={() => handleDeleteUser(user)} aria-label={en ? 'Delete user' : 'Borrar usuario'} title={en ? 'Delete user' : 'Borrar usuario'}
+                    className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg text-[#9AA3AF] hover:bg-red-50 hover:text-red-600"><Trash2 className="h-4 w-4" /></button>
                   </div>
                   <div className="flex gap-2 pl-12">
                     <Button
@@ -502,15 +586,12 @@ export default function UserManagement() {
                       <UserCheck className="w-4 h-4 mr-2" />
                       {user.can_manage_runners ? (en ? "Runners on" : "Corredores: Sí") : (en ? "Allow runners" : "Corredores: No")}
                     </Button>
-                    <Button
-                      onClick={() => handleToggleUserRole(user.id, user.role)}
-                      variant="outline"
-                      size="sm"
-                      className="h-8 flex-1 rounded-lg px-2 text-xs"
-                    >
-                      <Shield className="w-4 h-4 mr-2 text-[#0F3D7A]" />
-                      Hacer Admin
-                    </Button>
+                    <select value={user.role || 'user'} onChange={(e) => handleSetRole(user, e.target.value)} aria-label={en ? 'User type' : 'Tipo de usuario'}
+                      className="h-8 flex-1 rounded-lg border border-[#E3E7ED] bg-white px-2 text-xs font-semibold text-[#111827]">
+                      <option value="user">{en ? 'User' : 'Usuario'}</option>
+                      <option value="organizer">{en ? 'Organiser' : 'Organizador'}</option>
+                      <option value="admin">Admin</option>
+                    </select>
                   </div>
                 </div>
               ))}

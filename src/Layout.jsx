@@ -82,7 +82,8 @@ export default function Layout({ children, currentPageName }) {
   return (
     <div className="app-shell">
       {header}
-      <main className={header ? "pt-16" : ""}>
+      {/* La barra va debajo de la barra de estado del iPad (safe area): el contenido baja lo mismo. */}
+      <main style={header ? { paddingTop: "calc(4rem + env(safe-area-inset-top, 0px))" } : undefined}>
         {children}
       </main>
     </div>

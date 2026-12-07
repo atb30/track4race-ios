@@ -4,7 +4,7 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Alert, AlertDescription } from "@/components/ui/alert";
-import { Search, Users, Lock, Shield, UserMinus, Info, Save, Route as RouteIcon, Upload } from "lucide-react"; // Added Upload
+import { Search, Users, Lock, Shield, UserMinus, Info, Save, Route as RouteIcon, Upload, UserCheck } from "lucide-react"; // Added Upload
 import { createPageUrl } from "@/utils";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { motion, AnimatePresence } from "framer-motion";
@@ -364,6 +364,23 @@ export default function UserManagement() {
     }
   };
 
+  // Permiso para añadir/borrar corredores y dispositivos de sus equipos («Mi equipo»).
+  const handleToggleRunnerPermission = async (userId, currentValue) => {
+    const newValue = !currentValue;
+    const confirmMessage = newValue
+      ? (en ? 'Allow this user to add and delete runners and devices of their teams?' : '¿Permitir que este usuario añada y borre corredores y dispositivos de sus equipos?')
+      : (en ? 'Remove permission to manage runners?' : '¿Quitar el permiso para gestionar corredores?');
+    if (confirm(confirmMessage)) {
+      try {
+        await User.update(userId, { can_manage_runners: newValue });
+        await loadData();
+      } catch (error) {
+        console.error("Error updating runner permission:", error);
+        alert(en ? 'Error changing runner permission.' : 'Error al cambiar el permiso de corredores');
+      }
+    }
+  };
+
   if (isLoading) {
     return (
       <div className="text-center py-12">
@@ -453,6 +470,11 @@ export default function UserManagement() {
                         {en ? 'Can upload routes' : 'Puede subir rutas'}
                       </Badge>
                     )}
+                    {user.can_manage_runners && (
+                      <Badge className="mt-1 ml-1 bg-[#E3ECF8] text-[#0F3D7A] border-transparent hover:bg-[#E3ECF8]">
+                        {en ? 'Manages runners' : 'Gestiona corredores'}
+                      </Badge>
+                    )}
                   </div>
                   </div>
                   <div className="flex gap-2 pl-12">
@@ -464,6 +486,16 @@ export default function UserManagement() {
                     >
                       <Upload className="w-4 h-4 mr-2" />
                       {user.can_upload_routes ? "Subida Activa" : "Activar Subida"}
+                    </Button>
+                    <Button
+                      onClick={() => handleToggleRunnerPermission(user.id, user.can_manage_runners)}
+                      variant={user.can_manage_runners ? "default" : "outline"}
+                      size="sm"
+                      className={`h-8 flex-1 rounded-lg px-2 text-xs ${user.can_manage_runners ? "bg-[#0F3D7A] hover:bg-[#0B2F5E] text-white" : ""}`}
+                      title={en ? 'Add and delete runners and devices of their teams' : 'Añadir y borrar corredores y dispositivos de sus equipos'}
+                    >
+                      <UserCheck className="w-4 h-4 mr-2" />
+                      {user.can_manage_runners ? (en ? "Runners on" : "Corredores: Sí") : (en ? "Allow runners" : "Corredores: No")}
                     </Button>
                     <Button
                       onClick={() => handleToggleUserRole(user.id, user.role)}
@@ -579,6 +611,20 @@ export default function UserManagement() {
                           <h4 className="font-medium text-slate-700">{en ? 'Manage Team Access' : 'Gestionar Acceso a Equipos'}</h4>
                         </div>
                         
+                        {(() => {
+                          const selected = regularUsers.find((u) => u.id === selectedUserIdTeams);
+                          if (!selected) return null;
+                          return (
+                            <label className="flex cursor-pointer items-start justify-between gap-3 rounded-xl border border-[#E3E7ED] bg-[#F7F8FA] p-3">
+                              <span className="min-w-0">
+                                <span className="block text-sm font-semibold text-[#111827]">{en ? 'Can add and delete runners' : 'Puede añadir y borrar corredores'}</span>
+                                <span className="block text-xs text-[#5B6474]">{en ? 'In “My team”: create runners of these teams and register their devices in the tracker. Without it, they can only see them.' : 'En «Mi equipo»: crear corredores de estos equipos y dar de alta sus dispositivos en el tracker. Sin esto, solo puede verlos.'}</span>
+                              </span>
+                              <input type="checkbox" checked={Boolean(selected.can_manage_runners)} onChange={() => handleToggleRunnerPermission(selected.id, selected.can_manage_runners)} className="mt-1 h-5 w-5 shrink-0 accent-[#0F3D7A]" />
+                            </label>
+                          );
+                        })()}
+
                         <AccessPicker
                           items={allTeams}
                           allowedIds={allowedTeamIds}

@@ -6,7 +6,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { handleLocation4RaceFunction } from './location4race.mjs';
 import { handleRoutePlannerFunction } from './routePlanner.mjs';
-import { handleTeamRunnersFunction, userCanManageDevice } from './teamRunners.mjs';
+import { canManageRunners, handleTeamRunnersFunction, userCanManageDevice } from './teamRunners.mjs';
 import { TraccarLive } from './liveTraccar.mjs';
 import { ActiveRoutes, SseHub, buildLookups, filterForUser, historyRecord, mapRunner, telemetryNumber } from './liveRunners.mjs';
 import { RunnerHistory } from './runnerHistory.mjs';
@@ -445,7 +445,11 @@ async function functionsApi(req, res, user, name) {
     const deviceId = String(input.deviceId || '').toUpperCase();
     if (!DEVICE_ID.test(deviceId)) return json(res, 400, { error: 'Este dispositivo no es de Location4Race' });
     // Admin o usuario del equipo del corredor al que pertenece el dispositivo.
-    if (!userCanManageDevice(readDb(), user, deviceId)) return json(res, 403, { error: 'Solo administradores o el equipo del corredor' });
+    // Ver: el equipo del corredor. Dar órdenes (vincular, etc.): además con
+    // permiso para gestionar corredores.
+    const sensorDb = readDb();
+    if (!userCanManageDevice(sensorDb, user, deviceId)) return json(res, 403, { error: 'Solo administradores o el equipo del corredor' });
+    if (input.action && input.action !== 'get' && !canManageRunners(sensorDb, user)) return json(res, 403, { error: 'El administrador no te ha dado permiso para gestionar corredores' });
     if (input.action && input.action !== 'get') sensorControl.enqueue(deviceId, input.action, input.sensorIds, user.email);
     return json(res, 200, sensorControl.state(deviceId));
   }

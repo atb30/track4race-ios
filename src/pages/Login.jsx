@@ -1,6 +1,7 @@
 import { useState } from 'react';
-import { Link, Navigate, useNavigate } from 'react-router-dom';
-import { LogIn, MonitorSmartphone } from 'lucide-react';
+import { Link, Navigate, useNavigate, useSearchParams } from 'react-router-dom';
+import { Flag, LogIn, MonitorSmartphone, Users } from 'lucide-react';
+import RaceCodeEntry from '@/components/race/RaceCodeEntry';
 import AuthLayout from '@/components/AuthLayout';
 import { base44, LOGOUT_REASON_KEY } from '@/api/base44Client';
 import { useAuth } from '@/lib/AuthContext';
@@ -35,6 +36,11 @@ export default function Login() {
   // Otra sesión abierta con este usuario: { device, since, last_seen }
   const [otherSession, setOtherSession] = useState(null);
   const [logoutReason] = useState(readLogoutReason);
+  // Pestañas: «Mi cuenta» (usuario y contraseña) | «Carrera» (código o QR).
+  // Un enlace de carrera (/c/CÓDIGO → /login?race=CÓDIGO) abre «Carrera».
+  const [params] = useSearchParams();
+  const raceCode = params.get('race') || '';
+  const [tab, setTab] = useState(raceCode ? 'race' : 'account');
   if (isAuthenticated) return <Navigate to="/" replace />;
 
   async function signIn(force = false) {
@@ -56,7 +62,18 @@ export default function Login() {
   const lastSeen = formatWhen(otherSession?.last_seen, en);
 
   return (
-    <AuthLayout icon={LogIn} title="Track&Race" subtitle={en ? 'Sign in to continue' : 'Inicia sesión para continuar'}>
+    <AuthLayout icon={LogIn} title="Track&Race">
+      <div className="mb-5 flex gap-1 rounded-[13px] bg-[#E9ECF1] p-1" role="tablist" aria-label={en ? 'How to sign in' : 'Cómo entrar'}>
+        {[['account', en ? 'My account' : 'Mi cuenta', Users], ['race', en ? 'Race' : 'Carrera', Flag]].map(([key, text, Icon]) => (
+          <button key={key} type="button" role="tab" aria-selected={tab === key} onClick={() => setTab(key)}
+            className={`flex h-10 flex-1 items-center justify-center gap-2 rounded-[10px] text-sm font-bold transition-colors ${tab === key ? 'bg-white text-[#111827] shadow-sm' : 'text-[#5B6474] hover:text-[#111827]'}`}>
+            <Icon className="h-4 w-4" />{text}
+          </button>
+        ))}
+      </div>
+      {tab === 'race' ? (
+        <RaceCodeEntry mode="guest" initialCode={raceCode} en={en} onDone={async () => { await checkUserAuth(); navigate('/'); }} />
+      ) : (<>
       {logoutReason === 'replaced' && (
         <p className="mb-4 rounded-xl border border-amber-200 bg-amber-50 p-3 text-sm text-amber-900">
           {en ? 'Your session was closed because someone signed in with your user on another device.' : 'Se ha cerrado tu sesión porque alguien ha entrado con tu usuario en otro dispositivo.'}
@@ -69,6 +86,7 @@ export default function Login() {
         {error && <p className="text-sm text-red-600">{error}</p>}
         <button className="w-full rounded-md bg-primary p-2 text-primary-foreground disabled:opacity-50" disabled={loading}>{loading ? (en ? 'Signing in…' : 'Entrando…') : (en ? 'Sign in' : 'Entrar')}</button>
       </form>
+      </>)}
 
       {otherSession && (
         <div className="fixed inset-0 z-50 flex items-end justify-center bg-black/40 p-3 sm:items-center" role="dialog" aria-modal="true">

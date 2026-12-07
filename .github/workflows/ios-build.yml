@@ -49,6 +49,10 @@ jobs:
           PLIST="ios/App/App/Info.plist"
           /usr/libexec/PlistBuddy -c "Add :NSLocationWhenInUseUsageDescription string 'Track&Race necesita tu ubicación para mostrar tu posición y avance sobre la ruta.'" "$PLIST" 2>/dev/null || true
           /usr/libexec/PlistBuddy -c "Add :NSLocationAlwaysAndWhenInUseUsageDescription string 'Track&Race necesita tu ubicación para mantener el seguimiento durante la navegación.'" "$PLIST" 2>/dev/null || true
+          # Modo carrera: el organizador graba mensajes de voz; la cámara lee el QR de la carrera.
+          /usr/libexec/PlistBuddy -c "Add :NSMicrophoneUsageDescription string 'Track4Race usa el micrófono para grabar los mensajes de voz que la organización envía a los equipos.'" "$PLIST" 2>/dev/null || true
+          /usr/libexec/PlistBuddy -c "Add :NSCameraUsageDescription string 'Track4Race usa la cámara para leer el QR de una carrera.'" "$PLIST" 2>/dev/null || true
+          /usr/libexec/PlistBuddy -c "Add :NSSpeechRecognitionUsageDescription string 'Track4Race transcribe los mensajes de voz de la organización para que también se puedan leer.'" "$PLIST" 2>/dev/null || true
 
       # --- Camino A: todavía sin cuenta de Apple Developer -> build de Simulador ---
       - name: "Build sin firmar para el Simulador"

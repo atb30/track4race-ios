@@ -465,6 +465,11 @@ export default function UserManagement() {
                   <div className="flex-1 min-w-0">
                     <p className="font-medium text-slate-800 truncate">{user.full_name}</p>
                     <p className="text-sm text-slate-500 truncate">{user.email}</p>
+                    {user.role === 'organizer' && (
+                      <Badge className="mt-1 mr-1 bg-[#FFF1D6] text-[#8A4B00] border-transparent hover:bg-[#FFF1D6]">
+                        {en ? 'Race organiser' : 'Organizador de carrera'}
+                      </Badge>
+                    )}
                     {user.can_upload_routes && (
                       <Badge className="mt-1 bg-[#E7F6EC] text-[#15803D] border-transparent hover:bg-[#E7F6EC]">
                         {en ? 'Can upload routes' : 'Puede subir rutas'}

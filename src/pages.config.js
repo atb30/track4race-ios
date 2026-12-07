@@ -10,6 +10,7 @@ import RoutePoiManagement from './pages/RoutePoiManagement';
 import AppSettings from './pages/AppSettings';
 import RoutePlanner from './pages/RoutePlanner';
 import MyTeam from './pages/MyTeam';
+import RaceOrganizer from './pages/RaceOrganizer';
 import __Layout from './Layout.jsx';
 
 
@@ -26,6 +27,7 @@ export const PAGES = {
     "AppSettings": AppSettings,
     "RoutePlanner": RoutePlanner,
     "MyTeam": MyTeam,
+    "RaceOrganizer": RaceOrganizer,
 }
 
 export const pagesConfig = {

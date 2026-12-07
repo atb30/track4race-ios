@@ -11,6 +11,8 @@ import { TraccarLive } from './liveTraccar.mjs';
 import { ActiveRoutes, SseHub, buildLookups, filterForUser, historyRecord, mapRunner, telemetryNumber } from './liveRunners.mjs';
 import { RunnerHistory } from './runnerHistory.mjs';
 import { DEVICE_ID, SensorControl } from './sensorControl.mjs';
+import { RaceStore } from './raceMode.mjs';
+import { createRaceApi } from './raceApi.mjs';
 import { SESSION_FIELDS, activeSession, checkSession, closeSession, openSession } from './sessions.mjs';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
@@ -25,6 +27,7 @@ if (fs.existsSync(envFile)) {
 const dataDir = path.join(root, 'data');
 const dbFile = path.join(dataDir, 'db.json');
 const sensorControl = new SensorControl({ file: path.join(dataDir, 'sensor-control.json') });
+const raceStore = new RaceStore({ file: path.join(dataDir, 'races.json'), audioDir: path.join(dataDir, 'race-audio') });
 const entities = ['AppConfig', 'GpsDevice', 'GpxTrack', 'LiveLocation', 'Poi', 'PoiType', 'Runner', 'RunnerLocation', 'Team', 'User'];
 const port = Number(process.env.PORT || 3001);
 const signingKey = process.env.SESSION_SECRET || 'replace-this-development-secret-before-production';
@@ -50,6 +53,11 @@ function verify(password, encoded) {
 }
 function sign(user, sid) {
   const payload = Buffer.from(JSON.stringify({ id: user.id, email: user.email, role: user.role, sid, exp: Date.now() + 1000 * 60 * 60 * 12 })).toString('base64url');
+  return `${payload}.${crypto.createHmac('sha256', signingKey).update(payload).digest('base64url')}`;
+}
+// Token firmado con cualquier contenido (p. ej. el de invitado del modo carrera).
+function signPayload(data) {
+  const payload = Buffer.from(JSON.stringify(data)).toString('base64url');
   return `${payload}.${crypto.createHmac('sha256', signingKey).update(payload).digest('base64url')}`;
 }
 const bearer = (req) => req.headers.authorization?.replace(/^Bearer\s+/i, '');
@@ -192,6 +200,15 @@ function isKnownL4RDevice(deviceId) {
   return db.GpsDevice.some((d) => d.device_imei === deviceId && d.is_active !== false)
     || db.Runner.some((r) => r.device_id === deviceId);
 }
+
+// ---- Modo carrera (organizador, equipos con código y mensajes) ----------------
+const raceApi = createRaceApi({
+  store: raceStore, readDb, writeDb, json, body,
+  userFromToken: (token) => resolveSession(token).user || null,
+  signToken: signPayload, verifyToken, hashPassword: (password) => hash(password), publicUser,
+});
+// Funciones que también puede usar un equipo que entró solo con el código.
+const GUEST_FUNCTIONS = new Set(['getWeatherData', 'getValhallaRoute', 'getStreetViewMetadata', 'getGoogleMapsApiKey', 'getOpenWeatherApiKey']);
 
 // ---- Corredores en vivo -----------------------------------------------------
 const traccarLive = new TraccarLive({ url: process.env.TRACCAR_URL, user: process.env.TRACCAR_USER, password: process.env.TRACCAR_PASSWORD });
@@ -591,8 +608,13 @@ const server = http.createServer(async (req, res) => {
       if (!isKnownL4RDevice(deviceId)) return json(res, 404, { error: 'Dispositivo no autorizado' });
       return json(res, 200, { commands: sensorControl.report(deviceId, input) });
     }
+    if (url.pathname.startsWith('/api/race/') && await raceApi.handle(req, res, url)) return;
     const auth = resolveSession(bearer(req));
     const user = auth.user;
+    const guestFn = !user && req.method === 'POST' && url.pathname.match(/^\/api\/functions\/([^/]+)$/);
+    if (guestFn && GUEST_FUNCTIONS.has(guestFn[1]) && raceApi.guestFromToken(bearer(req))) {
+      return functionsApi(req, res, { id: null, email: null, role: 'race_guest' }, guestFn[1]);
+    }
     if (url.pathname.startsWith('/api/') && !user) {
       return auth.reason === 'replaced'
         ? json(res, 401, { error: 'Tu sesión se ha cerrado porque se ha entrado con este usuario en otro dispositivo', code: 'session_replaced' })

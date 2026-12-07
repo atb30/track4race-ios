@@ -5,7 +5,7 @@ import { useLiveRunners } from "@/lib/useLiveRunners";
 import { getWeatherData } from "@/functions/getWeatherData";
 import { getGoogleMapsApiKey } from "@/functions/getGoogleMapsApiKey";
 import { getStreetViewMetadata } from "@/functions/getStreetViewMetadata";
-import { MapPin, Mountain, Navigation as NavIcon, Route, ChevronDown, Maximize, Minimize, Milestone, BarChart3, Lock, Users, Settings, Compass, LocateFixed, Layers, Check, ChevronRight, Send, Plus, Minus, ArrowRight, RotateCcw, RotateCw, Wind, ArrowBigUp, X, CloudRain } from "lucide-react";
+import { MapPin, Mountain, Navigation as NavIcon, Route, ChevronDown, Maximize, Minimize, Milestone, BarChart3, Lock, Users, Settings, Compass, LocateFixed, Layers, Check, ChevronRight, Send, Plus, Minus, ArrowRight, RotateCcw, RotateCw, Wind, ArrowBigUp, X, CloudRain, Flag, LogOut } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import {
   DropdownMenu,
@@ -26,6 +26,9 @@ import ElevationSegmentViewer from "../components/navigation/ElevationSegmentVie
 import WeatherPanel from "../components/navigation/WeatherPanel";
 import MapControlsBar from "../components/navigation/MapControlsBar";
 import TurnByTurnNavigator from "../components/navigation/TurnByTurnNavigator";
+import useRaceMessages from "../components/race/useRaceMessages";
+import { RaceMessageBanner, RaceMessageList } from "../components/race/RaceMessageViews";
+import { clearGuestSession, leaveRace, raceStage, raceState } from "@/lib/raceSession";
 import { compensateNavigationDistance } from "../components/navigation/navigationInstructions.mjs";
 import PoiIcon from "../components/pois/PoiIcon";
 import AppLogo from "../components/common/AppLogo";
@@ -66,6 +69,8 @@ const calculateDistance = (lat1, lon1, lat2, lon2) => {
 
   return R * c; // in metres
 };
+// Mismo cálculo con el nombre que usan el foco del trazado y Street View (antes no existía y fallaba).
+const calculateDistanceMeters = calculateDistance;
 
 // NEW: Helper function to calculate bearing between two points
 const calculateBearing = (lat1, lon1, lat2, lon2) => {
@@ -458,8 +463,18 @@ export default function Navigation() {
   const [quickPoiSaving, setQuickPoiSaving] = useState(false);
   const [quickPoiError, setQuickPoiError] = useState('');
   const [nearbyPois, setNearbyPois] = useState([]);
-  const { user } = useAuth();
+  const { user, checkUserAuth } = useAuth();
   const { t, language, needsChoice, setLanguage } = useLanguage();
+  // Modo carrera: equipo que entró solo con el código (sin cuenta).
+  const isRaceGuest = user?.role === 'race_guest';
+  const guestRaceId = isRaceGuest ? user?.race?.id : null;
+  const [raceStages, setRaceStages] = useState([]);
+  const [guestStageId, setGuestStageId] = useState(() => {
+    try { return guestRaceId ? localStorage.getItem(`track4race:race-stage:${guestRaceId}`) : null; } catch { return null; }
+  });
+  const checkUserAuthRef = useRef(checkUserAuth); checkUserAuthRef.current = checkUserAuth;
+  const languageRef = useRef(language); languageRef.current = language;
+  const [raceMessagesCollapsed, setRaceMessagesCollapsed] = useState(() => { try { return localStorage.getItem('track4race:race-messages-collapsed') === '1'; } catch { return false; } });
   const [isFullscreen, setIsFullscreen] = useState(false);
   const [gpsError, setGpsError] = useState(null);
   const [isOffTrack, setIsOffTrack] = useState(false); // Nuevo estado
@@ -852,6 +867,22 @@ export default function Navigation() {
       return;
     }
 
+    if (user?.role === 'race_guest') {
+      // Equipo con código: la etapa elegida de su carrera, con sus POIs.
+      try {
+        const { race } = await withNavigationTimeout(raceState(user.race.id));
+        setRaceStages(race.stages || []);
+        const stageIds = (race.stages || []).map((st) => st.id);
+        const stageId = stageIds.includes(guestStageId) ? guestStageId : (race.current_stage_id || stageIds[0] || null);
+        if (!stageId) { setActiveTrack(null); setPois([]); setPoiTypes([]); setTeams([]); return; }
+        const stage = await withNavigationTimeout(raceStage(user.race.id, stageId));
+        setActiveTrack(stage.track); setPois(stage.pois || []); setPoiTypes(stage.poiTypes || []); setTeams([]);
+      } catch (error) {
+        if (error?.status === 401 || error?.status === 403 || error?.status === 410) { clearGuestSession(); await checkUserAuthRef.current?.(); return; }
+        setRouteLoadError(languageRef.current === 'en' ? 'Could not load the race. Check your connection and try again.' : 'No hemos podido cargar la carrera. Revisa tu conexión y vuelve a intentarlo.');
+      }
+      return;
+    }
     try {
       console.log("Loading fresh static data from API");
       const [allTracks, poisData, poiTypesData, teamsData] = await withNavigationTimeout(Promise.all([
@@ -915,7 +946,7 @@ export default function Navigation() {
         return;
       }
     }
-  }, [loadStaticCachedData, saveStaticCachedData, user]);
+  }, [loadStaticCachedData, saveStaticCachedData, user, guestStageId]);
 
   const checkAuthAndLoadData = useCallback(async () => {
     if (!user) return;
@@ -923,7 +954,7 @@ export default function Navigation() {
     setRouteLoadError(null);
     try {
       // Load static cached data first to show something immediately
-      if (!staticCache.current.loaded) {
+      if (!staticCache.current.loaded && user.role !== 'race_guest') {
         loadStaticCachedData();
       }
       
@@ -1079,14 +1110,14 @@ export default function Navigation() {
     if (response?.error || response?.data?.error) throw new Error(response.error || response.data.error);
     return response?.data?.data || [];
   }, [activeTrack?.id]);
-  const { runners: liveRunners } = useLiveRunners({ enabled: Boolean(user), routeId: activeTrack?.id || null, poll: pollRunners });
+  const { runners: liveRunners } = useLiveRunners({ enabled: Boolean(user) && !isRaceGuest, routeId: activeTrack?.id || null, poll: pollRunners });
 
   // Equipos: para filtrar por acceso (el servidor ya filtra; esto es una segunda barrera).
   const loadTeams = useCallback(async () => {
     try { setTeams(await Team.list()); } catch (error) { console.warn('Error loading teams:', error.message); }
   }, []);
   useEffect(() => {
-    if (!user) return undefined;
+    if (!user || user.role === 'race_guest') return undefined;
     loadTeams();
     const interval = setInterval(loadTeams, TEAMS_REFRESH_INTERVAL);
     return () => clearInterval(interval);
@@ -1094,6 +1125,7 @@ export default function Navigation() {
 
   useEffect(() => {
     if (!user) return;
+    if (user.role === 'race_guest') { setRunners([]); return; }
     if (user.role === 'admin') { setRunners(liveRunners); return; }
     const accessibleTeamIds = new Set(teams.filter((team) => team.allowed_user_emails && team.allowed_user_emails.includes(user.email)).map((team) => team.id));
     setRunners(liveRunners.filter((runner) => accessibleTeamIds.has(runner.team_id)));
@@ -2169,6 +2201,26 @@ export default function Navigation() {
     }
   }, [mapInstance]);
 
+  // Mensajes de la organización: equipos con código y equipos con cuenta cuya
+  // ruta activa es una etapa de una carrera.
+  const raceIdForMessages = isRaceGuest ? guestRaceId : (activeTrack?.race_id || null);
+  const raceMessages = useRaceMessages({ raceId: raceIdForMessages, enabled: Boolean(raceIdForMessages) });
+  const chooseGuestStage = useCallback((stageId) => {
+    try { localStorage.setItem(`track4race:race-stage:${guestRaceId}`, stageId); } catch { /* nada */ }
+    setGuestStageId(stageId);
+  }, [guestRaceId]);
+  const exitRace = useCallback(async () => {
+    const msg = languageRef.current === 'en' ? 'Leave the race? You will need the code to come back.' : '¿Salir de la carrera? Para volver necesitarás el código.';
+    if (!window.confirm(msg)) return;
+    try { await leaveRace(guestRaceId); } catch { /* sin conexión: se sale igualmente */ }
+    clearGuestSession();
+    window.location.assign('/login');
+  }, [guestRaceId]);
+  const toggleRaceMessages = useCallback(() => setRaceMessagesCollapsed((v) => {
+    try { localStorage.setItem('track4race:race-messages-collapsed', v ? '0' : '1'); } catch { /* nada */ }
+    return !v;
+  }), []);
+
   useEffect(() => {
     if (checkingRoutes || !activeTrack || visibleTrackId === activeTrack.id) return;
     setMapLoadTimedOut(false);
@@ -2181,13 +2233,13 @@ export default function Navigation() {
 
   // Verificar si el user tiene acceso a la ruta activa (si existe)
   const hasActiveRouteAccess = activeTrack && (
-    user.role === 'admin' || activeTrack.created_by_id === user.id ||
+    user.role === 'admin' || user.role === 'race_guest' || activeTrack.created_by_id === user.id ||
     !activeTrack.allowed_user_emails?.length ||
     activeTrack.allowed_user_emails.includes(user.email)
   );
 
   // Si hay ruta activa pero el user no tiene acceso
-  if (activeTrack && user.role !== 'admin' && !hasActiveRouteAccess) {
+  if (activeTrack && user.role !== 'admin' && user.role !== 'race_guest' && !hasActiveRouteAccess) {
     return (
       <div className="h-screen bg-slate-50 flex items-center justify-center">
         <div className="text-center max-w-md mx-auto px-6">
@@ -2283,12 +2335,34 @@ export default function Navigation() {
           <div className="flex items-center justify-between gap-2">
             {/* Track Info - RESPONSIVE */}
             <div className="flex items-center gap-2 sm:gap-6 min-w-0 flex-1">
+              {isRaceGuest ? (
+                <div className="flex min-w-0 items-center gap-2">
+                  <img src="/track4race.png" alt="Track4Race" className="hidden h-8 w-auto shrink-0 sm:block" />
+                  <span className="inline-flex shrink-0 items-center gap-1 rounded-full bg-[#FFF1D6] px-2 py-1 text-[11px] font-bold text-[#8A4B00]"><Flag className="h-3 w-3" />{language === 'en' ? 'Race mode' : 'Modo carrera'}</span>
+                  <div className="min-w-0 leading-tight">
+                    <div className="truncate text-sm font-bold text-slate-800">{user.race?.name}</div>
+                    <div className="truncate text-[11px] text-slate-500">{user.team_name}</div>
+                  </div>
+                  {raceStages.length > 1 && (
+                    <div className="ml-1 flex shrink-0 gap-0.5 rounded-xl bg-[#E9ECF1] p-[3px]" role="tablist" aria-label={language === 'en' ? 'Stages' : 'Etapas'}>
+                      {raceStages.map((st) => (
+                        <button key={st.id} type="button" role="tab" aria-selected={activeTrack?.id === st.id} onClick={() => chooseGuestStage(st.id)} title={st.name}
+                          className={`h-7 rounded-[9px] px-2 text-[11px] font-bold sm:px-2.5 sm:text-xs ${activeTrack?.id === st.id ? 'bg-[#0F3D7A] text-white' : 'text-[#5B6474] hover:text-[#111827]'}`}>
+                          <span className="hidden sm:inline">{language === 'en' ? 'Stage' : 'Etapa'} </span>{st.number}
+                        </button>
+                      ))}
+                    </div>
+                  )}
+                </div>
+              ) : (
               <div className="flex items-center gap-1 sm:gap-2 min-w-0">
                 <NavIcon className="w-4 h-4 sm:w-5 sm:h-5 text-green-500 flex-shrink-0" />
                 <span className="font-medium truncate text-sm sm:text-base text-slate-700">
                   {activeTrack?.name || t.noRoute}
                 </span>
+                {activeTrack?.race_id && <span className="hidden shrink-0 items-center gap-1 rounded-full bg-[#FFF1D6] px-2 py-0.5 text-[11px] font-bold text-[#8A4B00] md:inline-flex"><Flag className="h-3 w-3" />{activeTrack.race_name || (language === 'en' ? 'Race' : 'Carrera')}</span>}
               </div>
+              )}
 
               {activeTrack && (
                 <div className="hidden sm:flex items-center gap-4 text-sm text-slate-500">
@@ -2356,8 +2430,15 @@ export default function Navigation() {
                 <AdminMenu />
               )}
 
+              {isRaceGuest && (
+                <Button variant="outline" size="sm" onClick={exitRace} className="flex items-center gap-1 sm:gap-2 border-slate-300 px-2 text-slate-700 hover:bg-slate-100 sm:px-3">
+                  <LogOut className="w-3 h-3 sm:w-4 sm:h-4" />
+                  <span className="hidden sm:inline">{language === 'en' ? 'Leave race' : 'Salir de la carrera'}</span>
+                </Button>
+              )}
+
               {/* Tracks Button - FOR NON-ADMIN */}
-              {user && user.role !== 'admin' && (
+              {user && user.role !== 'admin' && !isRaceGuest && (
                 <Link to={createPageUrl("Routes")}>
                   <Button 
                     variant="outline" 
@@ -2371,7 +2452,7 @@ export default function Navigation() {
               )}
 
               {/* Mi equipo: usuarios (no admin) con algún equipo asociado gestionan sus corredores */}
-              {user && user.role !== 'admin' && teams.some((team) => Array.isArray(team.allowed_user_emails) && team.allowed_user_emails.some((email) => String(email).toLowerCase() === String(user.email || '').toLowerCase())) && (
+              {user && user.role !== 'admin' && !isRaceGuest && teams.some((team) => Array.isArray(team.allowed_user_emails) && team.allowed_user_emails.some((email) => String(email).toLowerCase() === String(user.email || '').toLowerCase())) && (
                 <Link to={createPageUrl("MyTeam")}>
                   <Button
                     variant="outline"
@@ -2385,7 +2466,7 @@ export default function Navigation() {
               )}
 
               {/* Cerrar sesión (para volver a entrar con otro usuario o liberar el usuario) */}
-              {user && <LogoutButton showLabel className="h-8 sm:h-9" />}
+              {user && !isRaceGuest && <LogoutButton showLabel className="h-8 sm:h-9" />}
 
               {/* Fullscreen Button - RESPONSIVE */}
               <Button
@@ -2586,7 +2667,7 @@ export default function Navigation() {
             setShowRouteArrows={setShowRouteArrows}
             showTurnByTurn={showTurnByTurn}
             setShowTurnByTurn={setShowTurnByTurn}
-            onAddPoi={captureQuickPoi}
+            onAddPoi={isRaceGuest ? undefined : captureQuickPoi}
             addPoiDisabled={!currentPosition || isOffTrack || poiTypes.length === 0}
             addPoiTitle={!currentPosition ? (language === 'en' ? 'Waiting for a GPS position' : 'Esperando una posición GPS') : isOffTrack ? (language === 'en' ? 'You must be on the route to add the POI' : 'Debes estar sobre la ruta para añadir el POI') : (language === 'en' ? 'Save this km point and add a POI' : 'Memorizar este PK y añadir un POI')}
             addPoiLabel={t.addPoi}
@@ -2775,6 +2856,14 @@ export default function Navigation() {
           </>
           )}
 
+          {/* Aviso de la organización (modo carrera) */}
+          {raceMessages.current && (
+            <div className="pointer-events-none absolute left-2 right-2 top-14 z-[1004] mx-auto max-w-2xl sm:top-16">
+              <RaceMessageBanner message={raceMessages.current} en={language === 'en'} audioUrl={raceMessages.audioUrl} currentKm={currentKm}
+                onAck={raceMessages.acknowledge} onDismiss={raceMessages.dismiss} />
+            </div>
+          )}
+
           {/* Turn-by-turn Navigation Banner */}
           {showTurnByTurn && (
             // Se puede mover con el asa y cambiar de tamaño con la esquina para no tapar el mapa.
@@ -2841,6 +2930,10 @@ export default function Navigation() {
             weatherError={weatherError}
             rainForecast={rainForecast}
           />
+          {raceIdForMessages && !raceMessages.denied && (
+            <RaceMessageList messages={raceMessages.messages} en={language === 'en'} audioUrl={raceMessages.audioUrl}
+              collapsed={raceMessagesCollapsed} onToggle={toggleRaceMessages} connected={raceMessages.connected} />
+          )}
           {/* NEW: Elevation Segment Viewer - VISUAL PROFILE */}
           {(elevationSegmentView !== 'full' || selectedSegmentRange) && (
             <ElevationSegmentViewer

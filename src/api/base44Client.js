@@ -23,8 +23,14 @@ export function deviceLabel() {
   return `${kind} · ${native ? 'app' : 'navegador'}`;
 }
 
+// Equipo que entró solo con el código de una carrera (ver lib/raceSession.js):
+// su token sirve para unas pocas funciones (tiempo, navegación).
+function guestRaceToken() {
+  try { return JSON.parse(localStorage.getItem('track4race:race-guest') || 'null')?.token || null; } catch { return null; }
+}
+
 async function request(path, options = {}) {
-  const token = localStorage.getItem(TOKEN_KEY);
+  const token = localStorage.getItem(TOKEN_KEY) || (path.startsWith('/api/functions/') ? guestRaceToken() : null);
   const response = await fetch(`${API_BASE_URL}${path}`, {
     ...options,
     headers: {

@@ -3,10 +3,11 @@ import { GpxTrack, User } from "@/entities/all"; import { base44 } from "@/api/b
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
-import { Search, Route, Play, Trash2, Mountain, MapPin, Clock, TrendingUp, ArrowLeft, Users, Plus, Lock, Upload, Loader2, UserCircle, PenLine, Pencil } from "lucide-react";
+import { Search, Route, Play, Trash2, Mountain, MapPin, Clock, TrendingUp, ArrowLeft, Users, Plus, Lock, Upload, Loader2, UserCircle, PenLine, Pencil, Flag, X } from "lucide-react";
+import RaceCodeEntry from "../components/race/RaceCodeEntry";
 import { motion, AnimatePresence } from "framer-motion";
 import { format } from "date-fns";
-import { Link } from "react-router-dom";
+import { Link, useSearchParams } from "react-router-dom";
 import { useLanguage } from "../lib/LanguageContext";
 import { createPageUrl } from "@/utils";
 import ManageAccessForm from "../components/routes/ManageAccessForm";
@@ -47,6 +48,9 @@ export default function Routes() {
   const en = language === 'en';
   const [routes, setRoutes] = useState([]);
   const [routeQuery, setRouteQuery] = useState("");
+  // Unirse a una carrera con su código (enlace /c/CÓDIGO → ?join=CÓDIGO).
+  const [searchParams, setSearchParams] = useSearchParams();
+  const [joinCode, setJoinCode] = useState(() => searchParams.get('join'));
   const [routeFilter, setRouteFilter] = useState("all");
   const [allUsers, setAllUsers] = useState([]);
   const [isLoading, setIsLoading] = useState(true);
@@ -248,7 +252,7 @@ export default function Routes() {
         const user = await base44.auth.me();
         setUserRole(user.role);
         setCurrentUser(user);
-        setCanUploadRoutes(user.can_upload_routes || user.role === 'admin'); // NEW
+        setCanUploadRoutes(user.can_upload_routes || user.role === 'admin' || user.role === 'organizer'); // NEW
         
         // Removed original User.list() call here, it's now handled by loadRoutes
         // based on user role and caching logic
@@ -463,7 +467,13 @@ export default function Routes() {
               </Button>
             </Link>
           )}
-          {userRole !== 'admin' && (
+          {userRole !== 'organizer' && (
+            <Button variant="outline" onClick={() => setJoinCode('')} className="h-10 border-[#F2C27B] bg-[#FFF7EA] text-[#8A4B00] hover:bg-[#FFEFD6]">
+              <Flag className="w-4 h-4 mr-2" />
+              {en ? 'Join a race' : 'Unirse a una carrera'}
+            </Button>
+          )}
+          {userRole !== 'admin' && userRole !== 'organizer' && (
             <Link to={createPageUrl("Navigation")}>
               <Button variant="outline" className="h-10 border-[#E3E7ED] text-slate-700">
                 <ArrowLeft className="w-4 h-4 mr-2" />
@@ -571,7 +581,13 @@ export default function Routes() {
                                 {en ? 'ACTIVE' : 'ACTIVA'}
                               </Badge>
                             )}
-                            {isOwner && (
+                            {route.race_id && (
+                              <Badge className="bg-[#FFF1D6] text-[#8A4B00] hover:bg-[#FFF1D6] text-xs flex-shrink-0 flex items-center gap-1">
+                                <Flag className="w-3 h-3" />
+                                {en ? 'RACE' : 'CARRERA'}{route.race_stage ? ` · ${en ? 'STAGE' : 'ETAPA'} ${route.race_stage}` : ''}
+                              </Badge>
+                            )}
+                            {isOwner && !route.race_id && (
                               <Badge className="bg-[#E3ECF8] text-[#0F3D7A] hover:bg-[#E3ECF8] text-xs flex-shrink-0">
                                 {en ? 'YOUR ROUTE' : 'TU RUTA'}
                               </Badge>
@@ -583,6 +599,9 @@ export default function Routes() {
                               </Badge>
                             )}
                           </CardTitle>
+                          {route.race_name && (
+                            <p className="mt-1 flex items-center gap-1 text-xs font-semibold text-[#8A4B00]"><Flag className="h-3 w-3" />{route.race_name}</p>
+                          )}
                           {route.description && (
                             <p className="text-sm text-slate-500 mt-1 line-clamp-2">
                               {route.description}
@@ -653,7 +672,8 @@ export default function Routes() {
 
                     <CardContent className="pt-0 flex flex-col justify-end"> {/* Use justify-end to push buttons to the bottom */}
                       <div className="flex items-center gap-2 flex-nowrap">
-                        {/* Activate Button - Always visible */}
+                        {/* Activar: no para el organizador (la ruta activa es la de los equipos) */}
+                        {userRole !== 'organizer' && (
                         <Button
                           onClick={() => activateRoute(route.id)}
                           disabled={route.is_active || isActivating}
@@ -676,6 +696,7 @@ export default function Routes() {
                             </>
                           )}
                         </Button>
+                        )}
 
                         {/* Editar la ruta en el planificador (propietario o admin) */}
                         {((isOwner && canUploadRoutes) || userRole === 'admin') && (
@@ -752,6 +773,27 @@ export default function Routes() {
           />
         )}
       </AnimatePresence>
+
+      {joinCode !== null && (
+        <div className="fixed inset-0 z-[3000] flex items-end justify-center bg-[#111827]/40 p-3 sm:items-center" role="dialog" aria-modal="true" aria-label={en ? 'Join a race' : 'Unirse a una carrera'}>
+          <div className="max-h-[92vh] w-full max-w-md overflow-y-auto rounded-[22px] bg-white p-5 shadow-2xl sm:p-6">
+            <div className="mb-4 flex items-center gap-3">
+              <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-[13px] bg-[#FFF1D6] text-[#8A4B00]"><Flag className="h-5 w-5" /></span>
+              <div className="min-w-0 flex-1">
+                <h2 className="text-xl font-bold" style={{ fontFamily: "'Space Grotesk', Inter, sans-serif" }}>{en ? 'Join a race' : 'Unirse a una carrera'}</h2>
+                <p className="text-sm text-[#5B6474]">{en ? 'Add the official route to your routes' : 'Añade el recorrido oficial a tus rutas'}</p>
+              </div>
+              <button type="button" onClick={() => { setJoinCode(null); if (searchParams.get('join')) setSearchParams({}); }} aria-label={en ? 'Close' : 'Cerrar'} className="flex h-9 w-9 items-center justify-center rounded-full hover:bg-[#F3F5F8]"><X className="h-5 w-5 text-[#5B6474]" /></button>
+            </div>
+            <RaceCodeEntry mode="account" initialCode={joinCode || ''} en={en} onDone={() => {
+              setJoinCode(null); if (searchParams.get('join')) setSearchParams({});
+              routesCache.current = { data: null, timestamp: 0, loaded: false };
+              try { localStorage.removeItem(CACHE_KEY_ROUTES); } catch { /* nada */ }
+              loadRoutes();
+            }} />
+          </div>
+        </div>
+      )}
     </div>
   );
 }

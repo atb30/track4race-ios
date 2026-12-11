@@ -10,7 +10,10 @@ const KINDS = [
   { key: "heart", es: "Pulso", en: "Heart rate", icon: Heart, on: "bg-[#FDECEC] text-[#B42318] border-[#F6D2D0]" },
 ];
 
-export const isL4RDevice = (id) => /^L4R-[0-9A-F]{32}$/i.test(String(id || ""));
+// Dispositivos con control remoto de sensores: iPhone con Location4Race (L4R-…)
+// o tracker LilyGO (IMEI de 15 cifras).
+export const isL4RDevice = (id) => /^(L4R-[0-9A-F]{32}|\d{15})$/i.test(String(id || ""));
+export const isTrackerDevice = (id) => /^\d{15}$/.test(String(id || ""));
 
 // Estado de sensores de varios dispositivos; se refresca cada 30 s y cuando cambia `refreshKey`.
 export function usePairedSensors(deviceIds, refreshKey) {
@@ -48,7 +51,7 @@ export default function PairedSensors({ deviceId, states, en, onOpen }) {
   if (!state) return <span className="text-xs text-slate-400">…</span>;
   const paired = state.report?.paired || [];
   if (!state.report) {
-    return <span className="text-xs text-[#5B6474]">{en ? "App not connected yet" : "App sin conectar aún"}</span>;
+    return <span className="text-xs text-[#5B6474]">{isTrackerDevice(deviceId) ? (en ? "Tracker not connected yet" : "Tracker sin conectar aún") : (en ? "App not connected yet" : "App sin conectar aún")}</span>;
   }
 
   const chips = KINDS.map((k) => {

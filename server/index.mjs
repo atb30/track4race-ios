@@ -152,7 +152,7 @@ function matches(item, criteria = {}) {
     return value === rule;
   });
 }
-function json(res, status, body) { res.writeHead(status, { 'Content-Type': 'application/json; charset=utf-8' }); res.end(JSON.stringify(body)); }
+function json(res, status, body) { const payload = JSON.stringify(body); res.writeHead(status, { 'Content-Type': 'application/json; charset=utf-8', 'Content-Length': Buffer.byteLength(payload) }); res.end(payload); }
 function sendFile(res, file) {
   const extension = path.extname(file);
   const types = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.svg': 'image/svg+xml', '.png': 'image/png', '.jpg': 'image/jpeg', '.ico': 'image/x-icon' };
@@ -193,7 +193,8 @@ function splitShape(points, maxMeters, maxPoints) {
 }
 function body(req) { return new Promise((resolve, reject) => { let raw = ''; req.on('data', (c) => raw += c); req.on('end', () => { try { resolve(raw ? JSON.parse(raw) : {}); } catch { reject(new Error('JSON inválido')); } }); }); }
 function assertAdmin(user) { if (user.role !== 'admin') throw Object.assign(new Error('Solo administradores'), { status: 403 }); }
-// Un iPhone L4R-… solo puede hablar con el servidor si está dado de alta.
+// Un iPhone L4R-… o un tracker LilyGO (IMEI) solo puede hablar con el
+// servidor si está dado de alta.
 function isKnownL4RDevice(deviceId) {
   if (!DEVICE_ID.test(String(deviceId || ''))) return false;
   const db = readDb();
@@ -460,7 +461,7 @@ async function functionsApi(req, res, user, name) {
     // Panel de Track4Race: ver y mandar órdenes a los sensores de un iPhone.
     const input = await body(req);
     const deviceId = String(input.deviceId || '').toUpperCase();
-    if (!DEVICE_ID.test(deviceId)) return json(res, 400, { error: 'Este dispositivo no es de Location4Race' });
+    if (!DEVICE_ID.test(deviceId)) return json(res, 400, { error: 'Este dispositivo no admite control de sensores (Location4Race o tracker LilyGO)' });
     // Admin o usuario del equipo del corredor al que pertenece el dispositivo.
     // Ver: el equipo del corredor. Dar órdenes (vincular, etc.): además con
     // permiso para gestionar corredores.

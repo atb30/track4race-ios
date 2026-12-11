@@ -53,6 +53,9 @@ const ago = (iso, en) => {
  */
 export default function SensorManagerDialog({ deviceId, title, language = "es", onClose }) {
   const en = language === "en";
+  // Tracker LilyGO (IMEI) o iPhone con Location4Race (L4R-…).
+  const tracker = /^\d{15}$/.test(String(deviceId || ""));
+  const dev = tracker ? "tracker" : "iPhone";
   const [state, setState] = useState(null);
   const [error, setError] = useState(null);
   const [busy, setBusy] = useState(null);
@@ -97,9 +100,9 @@ export default function SensorManagerDialog({ deviceId, title, language = "es", 
           <div className="min-w-0">
             <h2 className="flex items-center gap-2 text-lg font-bold text-[#111827]"><Bluetooth className="h-5 w-5 text-[#0F3D7A]" />{en ? "Sensors" : "Sensores"} · <span className="truncate">{title}</span></h2>
             <p className="mt-0.5 flex flex-wrap items-center gap-x-2 text-xs text-[#5B6474]">
-              <span className={`inline-flex items-center gap-1 font-semibold ${online ? 'text-[#15803D]' : 'text-[#B45309]'}`}>● {online ? (en ? "App connected" : "App conectada") : (en ? "App not responding" : "App sin respuesta")}</span>
+              <span className={`inline-flex items-center gap-1 font-semibold ${online ? 'text-[#15803D]' : 'text-[#B45309]'}`}>● {tracker ? (online ? (en ? "Tracker connected" : "Tracker conectado") : (en ? "Tracker not responding" : "Tracker sin respuesta")) : (online ? (en ? "App connected" : "App conectada") : (en ? "App not responding" : "App sin respuesta"))}</span>
               {state?.reportedAt && <span>{en ? "last contact" : "último contacto"} {ago(state.reportedAt, en)}</span>}
-              {report?.appVersion && <span>· Location4Race {report.appVersion}</span>}
+              {report?.appVersion && <span>· {tracker ? "LilyGO" : "Location4Race"} {report.appVersion}</span>}
             </p>
           </div>
           <button type="button" onClick={onClose} aria-label={en ? "Close" : "Cerrar"} className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-[#F3F5F8] text-slate-600"><X className="h-4 w-4" /></button>
@@ -109,11 +112,13 @@ export default function SensorManagerDialog({ deviceId, title, language = "es", 
           {error && <p className="rounded-xl bg-[#FDECEC] px-3 py-2 text-sm text-[#B42318]">{error}</p>}
           {!state?.reportedAt ? (
             <p className="rounded-xl bg-[#FFF4E5] px-3 py-2 text-sm text-[#92400E]">
-              {en ? "This iPhone has not contacted Track4Race yet. It needs Location4Race 1.2 or later, open or tracking." : "Este iPhone aún no ha contactado con Track4Race. Necesita Location4Race 1.2 o posterior, abierta o con el seguimiento en marcha."}
+              {tracker
+                ? (en ? "This tracker has not contacted Track4Race yet. It needs to be on, with coverage and the firmware with remote sensor control." : "Este tracker aún no ha contactado con Track4Race. Tiene que estar encendido, con cobertura y con el firmware que incluye el control de sensores.")
+                : (en ? "This iPhone has not contacted Track4Race yet. It needs Location4Race 1.2 or later, open or tracking." : "Este iPhone aún no ha contactado con Track4Race. Necesita Location4Race 1.2 o posterior, abierta o con el seguimiento en marcha.")}
             </p>
           ) : (
             <p className={`rounded-xl px-3 py-2 text-sm ${bt.ok ? 'bg-[#F3F5F8] text-[#374151]' : 'bg-[#FFF4E5] text-[#92400E]'}`}>
-              {en ? bt.en : bt.es}{!online && (en ? " · Orders will run when the app opens." : " · Las órdenes se harán cuando la corredora abra la app.")}
+              {en ? bt.en : bt.es}{!online && (tracker ? (en ? " · Orders will run when the tracker is back online." : " · Las órdenes se harán cuando el tracker vuelva a tener conexión.") : (en ? " · Orders will run when the app opens." : " · Las órdenes se harán cuando la corredora abra la app."))}
             </p>
           )}
 
@@ -131,7 +136,7 @@ export default function SensorManagerDialog({ deviceId, title, language = "es", 
             <div className="mb-1.5 flex items-center justify-between">
               <h3 className="text-xs font-semibold uppercase tracking-wider text-[#5B6474]">{en ? "Paired sensors" : "Sensores vinculados"} · {report?.paired?.length || 0}</h3>
               {report?.paired?.length > 0 && (
-                <button type="button" disabled={!!busy} onClick={() => { if (confirm(en ? 'Remove all sensors from this iPhone?' : '¿Quitar todos los sensores de este iPhone?')) send('forgetAll'); }} className="text-xs font-semibold text-[#B42318]">{en ? "Remove all" : "Quitar todos"}</button>
+                <button type="button" disabled={!!busy} onClick={() => { if (confirm(en ? `Remove all sensors from this ${dev}?` : `¿Quitar todos los sensores de este ${dev}?`)) send('forgetAll'); }} className="text-xs font-semibold text-[#B42318]">{en ? "Remove all" : "Quitar todos"}</button>
               )}
             </div>
             <div className="divide-y divide-[#EEF1F5] overflow-hidden rounded-2xl border border-[#E3E7ED]">
@@ -173,7 +178,7 @@ export default function SensorManagerDialog({ deviceId, title, language = "es", 
               ))}
             </div>
           </section>
-          {waiting && <p className="text-xs text-[#5B6474]">{en ? "Waiting for the iPhone to confirm…" : "Esperando a que el iPhone confirme…"}</p>}
+          {waiting && <p className="text-xs text-[#5B6474]">{en ? `Waiting for the ${dev} to confirm…` : `Esperando a que el ${dev} confirme…`}</p>}
         </div>
 
         {/* Acciones */}

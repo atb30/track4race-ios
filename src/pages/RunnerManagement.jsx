@@ -15,7 +15,7 @@ import TeamForm from "../components/runners/TeamForm";
 import GpsDeviceForm from "../components/gps/GpsDeviceForm";
 import GpsConfigurationGuide from "../components/gps/GpsConfigurationGuide";
 import SensorManagerDialog from "../components/gps/SensorManagerDialog";
-import PairedSensors, { usePairedSensors } from "../components/gps/PairedSensors";
+import PairedSensors, { isL4RDevice, usePairedSensors } from "../components/gps/PairedSensors";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import LoadingScreen from "../components/common/LoadingScreen";
 import { useLanguage } from "../lib/LanguageContext";
@@ -51,7 +51,7 @@ export default function RunnerManagement() {
   const [sensorDialog, setSensorDialog] = useState(null); // { deviceId, title }
   const [sensorRefresh, setSensorRefresh] = useState(0);
   const pairedSensors = usePairedSensors([...runners.map((r) => r.device_id), ...gpsDevices.map((d) => d.device_imei)], sensorRefresh);
-  const openSensors = (deviceId, title) => setSensorDialog({ deviceId: String(deviceId).toUpperCase(), title });
+  const openSensors = (deviceId, title) => setSensorDialog({ deviceId: String(deviceId).trim().toUpperCase(), title });
 
   const loadAllData = async () => {
     setIsLoading(true);
@@ -151,9 +151,9 @@ export default function RunnerManagement() {
 
   // IDs largos (L4R-…): principio y final, el completo al mantener/pasar el dedo.
   const shortId = (id) => { const v = String(id || ''); return v.length > 18 ? `${v.slice(0, 9)}…${v.slice(-5)}` : v; };
-  const isL4R = (id) => /^L4R-[0-9A-F]{32}$/i.test(String(id || ''));
-  const sensorButton = (deviceId, title) => isL4R(deviceId) ? (
-    <Button variant="ghost" size="icon" title={en ? 'Bluetooth sensors' : 'Sensores Bluetooth'} aria-label={en ? 'Bluetooth sensors' : 'Sensores Bluetooth'} onClick={(e) => { e.stopPropagation(); setSensorDialog({ deviceId: String(deviceId).toUpperCase(), title }); }}><Bluetooth className="w-4 text-[#0F3D7A]"/></Button>
+  // iPhone con Location4Race (L4R-…) o tracker LilyGO (IMEI).
+  const sensorButton = (deviceId, title) => isL4RDevice(String(deviceId || '').trim()) ? (
+    <Button variant="ghost" size="icon" title={en ? 'Bluetooth sensors' : 'Sensores Bluetooth'} aria-label={en ? 'Bluetooth sensors' : 'Sensores Bluetooth'} onClick={(e) => { e.stopPropagation(); setSensorDialog({ deviceId: String(deviceId).trim().toUpperCase(), title }); }}><Bluetooth className="w-4 text-[#0F3D7A]"/></Button>
   ) : null;
   const initials = (name) => String(name || '?').split(/[\s-]+/).filter(Boolean).slice(0, 2).map((w) => w[0]).join('').toUpperCase();
   const searchBox = (value, onChange, placeholder) => (

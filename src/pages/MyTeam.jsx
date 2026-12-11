@@ -175,11 +175,11 @@ export default function MyTeam() {
                           {teams.length > 1 && team && <span>{team.name}</span>}
                           {r.phone_number && <span>{r.phone_number}</span>}
                         </div>
-                        {isL4RDevice(r.device_id) && <div className="mt-1"><PairedSensors deviceId={r.device_id} states={pairedSensors} en={en} onOpen={canManage ? () => setSensorDialog({ deviceId: String(r.device_id).toUpperCase(), title: r.name }) : undefined} /></div>}
+                        {isL4RDevice(r.device_id) && <div className="mt-1"><PairedSensors deviceId={r.device_id} states={pairedSensors} en={en} onOpen={canManage ? () => setSensorDialog({ deviceId: String(r.device_id).trim().toUpperCase(), title: r.name }) : undefined} /></div>}
                       </div>
                       {canManage && <div className="flex shrink-0 items-center gap-1">
                         {isL4RDevice(r.device_id) && (
-                          <button type="button" onClick={() => setSensorDialog({ deviceId: String(r.device_id).toUpperCase(), title: r.name })} className="rounded-lg p-2 text-[#0F3D7A] hover:bg-[#F3F5F8]" title={L('Sensores Bluetooth', 'Bluetooth sensors')} aria-label={L('Sensores Bluetooth', 'Bluetooth sensors')}><Bluetooth className="h-4 w-4" /></button>
+                          <button type="button" onClick={() => setSensorDialog({ deviceId: String(r.device_id).trim().toUpperCase(), title: r.name })} className="rounded-lg p-2 text-[#0F3D7A] hover:bg-[#F3F5F8]" title={L('Sensores Bluetooth', 'Bluetooth sensors')} aria-label={L('Sensores Bluetooth', 'Bluetooth sensors')}><Bluetooth className="h-4 w-4" /></button>
                         )}
                         <button type="button" onClick={() => { setFormError(null); setEditing(r); }} className="rounded-lg p-2 text-slate-700 hover:bg-[#F3F5F8]" aria-label={L('Editar', 'Edit')}><Edit className="h-4 w-4" /></button>
                         <button type="button" onClick={() => remove(r)} disabled={deletingId === r.id} className="rounded-lg p-2 text-red-600 hover:bg-red-50 disabled:opacity-50" aria-label={L('Eliminar', 'Delete')}>

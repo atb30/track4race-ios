@@ -198,8 +198,9 @@ function assertAdmin(user) { if (user.role !== 'admin') throw Object.assign(new 
 function isKnownL4RDevice(deviceId) {
   if (!DEVICE_ID.test(String(deviceId || ''))) return false;
   const db = readDb();
-  return db.GpsDevice.some((d) => d.device_imei === deviceId && d.is_active !== false)
-    || db.Runner.some((r) => r.device_id === deviceId);
+  const same = (v) => String(v || '').trim().toUpperCase() === deviceId;
+  return db.GpsDevice.some((d) => same(d.device_imei) && d.is_active !== false)
+    || db.Runner.some((r) => same(r.device_id));
 }
 
 // ---- Modo carrera (organizador, equipos con código y mensajes) ----------------
@@ -460,7 +461,7 @@ async function functionsApi(req, res, user, name) {
   if (name === 'sensorControl') {
     // Panel de Track4Race: ver y mandar órdenes a los sensores de un iPhone.
     const input = await body(req);
-    const deviceId = String(input.deviceId || '').toUpperCase();
+    const deviceId = String(input.deviceId || '').trim().toUpperCase();
     if (!DEVICE_ID.test(deviceId)) return json(res, 400, { error: 'Este dispositivo no admite control de sensores (Location4Race o tracker LilyGO)' });
     // Admin o usuario del equipo del corredor al que pertenece el dispositivo.
     // Ver: el equipo del corredor. Dar órdenes (vincular, etc.): además con
@@ -605,7 +606,7 @@ const server = http.createServer(async (req, res) => {
     // Location4Race (iPhone del corredor): informe de sensores + órdenes pendientes.
     if (req.method === 'POST' && url.pathname === '/api/l4r/sensors') {
       const input = await body(req);
-      const deviceId = String(input.device || '').toUpperCase();
+      const deviceId = String(input.device || '').trim().toUpperCase();
       if (!isKnownL4RDevice(deviceId)) return json(res, 404, { error: 'Dispositivo no autorizado' });
       return json(res, 200, { commands: sensorControl.report(deviceId, input) });
     }

@@ -12,13 +12,13 @@ const KINDS = [
 
 // Dispositivos con control remoto de sensores: iPhone con Location4Race (L4R-…)
 // o tracker LilyGO (IMEI de 15 cifras).
-export const isL4RDevice = (id) => /^(L4R-[0-9A-F]{32}|\d{15})$/i.test(String(id || ""));
+export const isL4RDevice = (id) => /^(L4R-[0-9A-F]{32}|\d{15})$/i.test(String(id || "").trim());
 export const isTrackerDevice = (id) => /^\d{15}$/.test(String(id || ""));
 
 // Estado de sensores de varios dispositivos; se refresca cada 30 s y cuando cambia `refreshKey`.
 export function usePairedSensors(deviceIds, refreshKey) {
   const ids = useMemo(
-    () => [...new Set((deviceIds || []).filter(isL4RDevice).map((id) => String(id).toUpperCase()))].sort(),
+    () => [...new Set((deviceIds || []).filter(isL4RDevice).map((id) => String(id).trim().toUpperCase()))].sort(),
     [deviceIds]
   );
   const idsKey = ids.join(",");
@@ -47,7 +47,7 @@ export function usePairedSensors(deviceIds, refreshKey) {
 
 export default function PairedSensors({ deviceId, states, en, onOpen }) {
   if (!isL4RDevice(deviceId)) return <span className="text-xs text-slate-400">—</span>;
-  const state = states[String(deviceId).toUpperCase()];
+  const state = states[String(deviceId).trim().toUpperCase()];
   if (!state) return <span className="text-xs text-slate-400">…</span>;
   const paired = state.report?.paired || [];
   if (!state.report) {

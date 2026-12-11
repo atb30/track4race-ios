@@ -4,7 +4,7 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Badge } from "@/components/ui/badge";
-import { Smartphone, Plus, Edit, Trash2, ArrowLeft, Settings, Zap } from "lucide-react";
+import { Smartphone, Plus, Edit, Trash2, ArrowLeft, Settings, Zap, Bluetooth } from "lucide-react";
 import { motion, AnimatePresence } from "framer-motion";
 import { Link } from "react-router-dom";
 import { createPageUrl } from "@/utils";
@@ -14,6 +14,8 @@ import { useLanguage } from "../lib/LanguageContext";
 
 import GpsDeviceForm from "../components/gps/GpsDeviceForm";
 import GpsConfigurationGuide from "../components/gps/GpsConfigurationGuide";
+import SensorManagerDialog from "../components/gps/SensorManagerDialog";
+import { isL4RDevice } from "../components/gps/PairedSensors";
 import { registerTraccarDevice } from "@/functions/registerTraccarDevice";
 import {
   Table,
@@ -28,6 +30,7 @@ export default function GpsDeviceManagement() {
   const { language } = useLanguage();
   const en = language === 'en';
   const [devices, setDevices] = useState([]);
+  const [sensorDialog, setSensorDialog] = useState(null);
   const [runners, setRunners] = useState([]);
   const [teams, setTeams] = useState([]);
   const [isLoading, setIsLoading] = useState(true);
@@ -269,6 +272,18 @@ export default function GpsDeviceManagement() {
                           </div>
                         </div>
                         <div className="flex gap-1 ml-2">
+                          {isL4RDevice(String(device.device_imei || '').trim()) && (
+                            <Button
+                              variant="ghost"
+                              size="icon"
+                              className="h-8 w-8 text-[#0F3D7A] hover:bg-[#F3F5F8]"
+                              title={en ? 'Bluetooth sensors' : 'Sensores Bluetooth'}
+                              aria-label={en ? 'Bluetooth sensors' : 'Sensores Bluetooth'}
+                              onClick={() => setSensorDialog({ deviceId: String(device.device_imei).trim().toUpperCase(), title: getRunnerName(device.runner_id) || device.device_name })}
+                            >
+                              <Bluetooth className="w-4 h-4" />
+                            </Button>
+                          )}
                           <Button
                             variant="ghost"
                             size="icon"
@@ -347,6 +362,18 @@ export default function GpsDeviceManagement() {
                       </TableCell>
                       <TableCell className="text-center">
                         <div className="flex gap-1 justify-center">
+                          {isL4RDevice(String(device.device_imei || '').trim()) && (
+                            <Button
+                              variant="ghost"
+                              size="icon"
+                              className="h-8 w-8 text-[#0F3D7A] hover:bg-[#F3F5F8]"
+                              title={en ? 'Bluetooth sensors' : 'Sensores Bluetooth'}
+                              aria-label={en ? 'Bluetooth sensors' : 'Sensores Bluetooth'}
+                              onClick={() => setSensorDialog({ deviceId: String(device.device_imei).trim().toUpperCase(), title: getRunnerName(device.runner_id) || device.device_name })}
+                            >
+                              <Bluetooth className="w-4 h-4" />
+                            </Button>
+                          )}
                           <Button
                             variant="ghost"
                             size="icon"
@@ -437,6 +464,9 @@ export default function GpsDeviceManagement() {
       </Tabs>
 
       <AnimatePresence>
+        {sensorDialog && (
+          <SensorManagerDialog key={sensorDialog.deviceId} deviceId={sensorDialog.deviceId} title={sensorDialog.title} language={language} onClose={() => setSensorDialog(null)} />
+        )}
         {showDeviceForm && (
           <GpsDeviceForm
             device={editingDevice}

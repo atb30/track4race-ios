@@ -35,3 +35,18 @@ test('validación', () => {
   assert.equal(r.telemetry.power, 250);
   assert.equal(r.discovered.length, 0);
 });
+
+test('tracker LilyGO: IMEI como dispositivo y MAC como sensor', () => {
+  const sc = new SensorControl();
+  const IMEI = '861234567890123';
+  const MAC = 'c4:7f:51:12:34:56';
+  sc.enqueue(IMEI, 'scan');
+  const pair = sc.enqueue(IMEI, 'pair', [MAC]);
+  assert.equal(pair.sensorIds[0], MAC.toUpperCase());
+  const pending = sc.report(IMEI, { platform: 'lilygo', discovered: [{ id: MAC.toUpperCase(), name: 'Assioma', kinds: ['power', 'cadence'], rssi: -70 }] });
+  assert.equal(pending.length, 2);
+  const state = sc.state(IMEI);
+  assert.equal(state.report.discovered[0].id, MAC.toUpperCase());
+  assert.equal(state.report.platform, 'lilygo');
+  assert.throws(() => sc.enqueue('12345', 'scan'), 'un IMEI tiene 15 cifras');
+});

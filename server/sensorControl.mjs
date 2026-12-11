@@ -1,4 +1,5 @@
-// Control remoto de sensores Bluetooth de Location4Race.
+// Control remoto de sensores Bluetooth de Location4Race y de los trackers
+// LilyGO (identificados por el IMEI de su módem, 15 cifras).
 //
 // El administrador deja órdenes (buscar, vincular, olvidar…) para un
 // dispositivo L4R-… y la app del iPhone las recoge cada pocos segundos al
@@ -9,9 +10,11 @@ import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 
-export const DEVICE_ID = /^L4R-[0-9A-F]{32}$/;
+export const DEVICE_ID = /^(L4R-[0-9A-F]{32}|\d{15})$/;
+export const isTrackerId = (id) => /^\d{15}$/.test(String(id || ''));
 export const ACTIONS = new Set(['scan', 'stopScan', 'pair', 'pairBest', 'forget', 'forgetAll']);
-const SENSOR_ID = /^[0-9A-Fa-f-]{36}$/;
+// UUID (iPhone) o dirección MAC Bluetooth (tracker LilyGO).
+const SENSOR_ID = /^([0-9A-Fa-f-]{36}|([0-9A-Fa-f]{2}:){5}[0-9A-Fa-f]{2})$/;
 const MAX_COMMANDS = 20;
 const COMMAND_TTL_MS = 15 * 60 * 1000;
 
@@ -41,6 +44,7 @@ export function sanitizeReport(input = {}) {
     scanning: input.scanning === true,
     tracking: input.tracking === true,
     appVersion: clampText(input.appVersion, 24),
+    platform: clampText(input.platform, 16),
     discovered: (Array.isArray(input.discovered) ? input.discovered : []).map(cleanSensor).filter(Boolean).slice(0, 40),
     paired: (Array.isArray(input.paired) ? input.paired : []).map(cleanSensor).filter(Boolean).slice(0, 10),
     telemetry: {

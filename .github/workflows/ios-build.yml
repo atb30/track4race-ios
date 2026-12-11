@@ -4,6 +4,10 @@ name: iOS Build
 on:
   push:
     branches: [main]
+    # El firmware de la LilyGO no afecta a la app: no gastar una compilación de iOS.
+    paths-ignore:
+      - 'firmware/**'
+      - '.github/workflows/firmware-lilygo.yml'
   workflow_dispatch: {}
 
 jobs:

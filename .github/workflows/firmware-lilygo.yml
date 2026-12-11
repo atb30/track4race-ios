@@ -1,0 +1,66 @@
+name: Firmware LilyGO
+
+# Compila el firmware del tracker LilyGO T-SIM7670G-S3 y publica el .bin para
+# instalarlo por WiFi desde el portal del tracker (Estado → Actualizar firmware).
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'firmware/lilygo/**'
+      - '.github/workflows/firmware-lilygo.yml'
+  pull_request:
+    paths:
+      - 'firmware/lilygo/**'
+  workflow_dispatch: {}
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: firmware/lilygo
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Caché de PlatformIO
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.platformio
+            ~/.cache/pip
+          key: pio-${{ runner.os }}-${{ hashFiles('firmware/lilygo/platformio.ini') }}
+      - name: Instalar PlatformIO
+        run: pip install -U platformio
+      - name: Compilar
+        run: pio run
+      - name: Preparar el .bin
+        id: bin
+        run: |
+          VER=$(grep -oP '#define FW_VERSION "\K[^"]+' src/main.cpp)
+          NAME="Track4Race-LilyGO-${VER}.bin"
+          cp .pio/build/t-sim7670g-s3-standard/firmware.bin "$NAME"
+          echo "ver=$VER" >> "$GITHUB_OUTPUT"
+          echo "name=$NAME" >> "$GITHUB_OUTPUT"
+          ls -l "$NAME"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ${{ steps.bin.outputs.name }}
+          path: firmware/lilygo/${{ steps.bin.outputs.name }}
+      - name: Publicar en Releases
+        if: github.event_name != 'pull_request'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          TAG="lilygo-v${{ steps.bin.outputs.ver }}"
+          NOTES="Firmware ${{ steps.bin.outputs.ver }} del tracker LilyGO T-SIM7670G-S3 (commit ${GITHUB_SHA::7}). Descarga el .bin en el iPhone, conéctate a la WiFi T4R-XXXX del tracker, entra en http://192.168.4.1 → Estado → Actualizar firmware."
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release upload "$TAG" "${{ steps.bin.outputs.name }}" --clobber
+            gh release edit "$TAG" --notes "$NOTES"
+          else
+            gh release create "$TAG" "${{ steps.bin.outputs.name }}" --title "Firmware LilyGO ${{ steps.bin.outputs.ver }}" --notes "$NOTES" --latest=false
+          fi

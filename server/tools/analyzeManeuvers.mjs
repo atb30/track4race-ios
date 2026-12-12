@@ -27,6 +27,8 @@ for (const [li, leg] of legs.entries()) {
   }
 }
 console.log('\n== Lo que usa la app (buildValhallaManeuvers) ==');
-for (const m of buildValhallaManeuvers(response, waypoints)) {
+const built = buildValhallaManeuvers(response, waypoints);
+console.log('Tramos cubiertos por Valhalla (km):', (built.coverage || []).map(([a, b]) => `${(a / 1000).toFixed(2)}–${(b / 1000).toFixed(2)}`).join(', '));
+for (const m of built) {
   console.log(`km ${(m.distance / 1000).toFixed(3)}${m.roundaboutEndDistance ? ' (sale km ' + (m.roundaboutEndDistance / 1000).toFixed(3) + ')' : ''} · ${m.turnType.type} ${m.turnType.direction || ''} ${m.turnType.exit ? 'salida ' + m.turnType.exit : ''} · ${m.lat.toFixed(5)},${m.lng.toFixed(5)} · ${m.instruction}`);
 }

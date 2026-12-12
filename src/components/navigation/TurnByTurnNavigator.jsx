@@ -2,7 +2,7 @@ import React, { useEffect, useMemo, useRef, useState } from "react";
 import { motion, AnimatePresence } from "framer-motion";
 import { Navigation as NavIcon, ArrowUp, ArrowUpRight, ArrowUpLeft, CornerUpRight, CornerUpLeft, Flag, RefreshCcw } from "lucide-react";
 import { initialWrongWayState, updateWrongWay } from "./wrongWay.mjs";
-import { buildValhallaManeuvers } from './valhallaManeuvers.mjs';
+import { buildValhallaManeuvers, mergeUncoveredManeuvers } from './valhallaManeuvers.mjs';
 import { roundaboutIconGeometry } from './roundaboutIcon.mjs';
 import { compensateNavigationDistance, formatNavigationDistance, maneuverPhase, roundaboutExitFromSweep, turnAction } from './navigationInstructions.mjs';
 
@@ -103,6 +103,146 @@ const getTurnInstruction = (turnType, distanceMeters, language = 'es') => {
   return language === 'en' ? `In ${distText}, ${action.toLowerCase()} ${turnType.direction === 'right' ? 'right' : 'left'}` : `En ${distText}, ${action.toLowerCase()} a la ${dirText}`;
 };
 
+// Giros y rotondas a partir del dibujo del GPX (sin mapa).
+function buildGpxManeuvers(gpxTrack, language = 'es') {
+  if (!gpxTrack?.waypoints || gpxTrack.waypoints.length < 3) return [];
+  const waypoints = gpxTrack.waypoints;
+
+  // Sample waypoints at regular intervals to reduce GPS noise
+  const sampled = [];
+  const SAMPLE_DIST = 50; // meters
+  let lastSampleDist = -Infinity;
+  for (const wp of waypoints) {
+    const distM = (wp.distance || 0) * 1000;
+    if (distM - lastSampleDist >= SAMPLE_DIST || sampled.length === 0) {
+      sampled.push(wp);
+      lastSampleDist = distM;
+    }
+  }
+  if (sampled.length < 3) return [];
+
+  // Calculate bearings between consecutive sampled points
+  const bearings = [];
+  for (let i = 0; i < sampled.length - 1; i++) {
+    bearings.push(calculateBearing(sampled[i].lat, sampled[i].lng, sampled[i + 1].lat, sampled[i + 1].lng));
+  }
+
+  // Ignore GPS noise and gentle bends; announce only a meaningful change.
+  const MIN_TURN = 32; // degrees
+  const MIN_DIST_BETWEEN = 150; // meters
+  const result = [];
+  let lastManeuverDist = -Infinity;
+
+  for (let i = 1; i < bearings.length; i++) {
+    const diff = normalizeAngleDiff(bearings[i] - bearings[i - 1]);
+    if (Math.abs(diff) >= MIN_TURN) {
+      const wp = sampled[i];
+      const distM = (wp.distance || 0) * 1000;
+      if (distM - lastManeuverDist < MIN_DIST_BETWEEN) continue;
+
+      const turnType = getTurnType(diff);
+      result.push({
+        lat: wp.lat,
+        lng: wp.lng,
+        distance: distM,
+        turnType,
+        instruction: getTurnInstruction(turnType, distM, language),
+        bearingBefore: bearings[i - 1],
+        bearingAfter: bearings[i],
+      });
+      lastManeuverDist = distM;
+    }
+  }
+
+  // Detect compact, sustained circular curves in either direction. Recorded
+  // GPX tracks can be traversed in reverse, so the sign cannot be assumed.
+  // Exit number is derived from approach/departure headings.
+  const fineSampled = [];
+  let lastFineDistance = -Infinity;
+  for (const waypoint of waypoints) {
+    const distance = (waypoint.distance || 0) * 1000;
+    if (distance - lastFineDistance >= 5 || fineSampled.length === 0) {
+      fineSampled.push(waypoint);
+      lastFineDistance = distance;
+    }
+  }
+  const fineBearings = [];
+  for (let index = 0; index < fineSampled.length - 1; index++) {
+    fineBearings.push(calculateBearing(fineSampled[index].lat, fineSampled[index].lng, fineSampled[index + 1].lat, fineSampled[index + 1].lng));
+  }
+
+  const roundabouts = [];
+  for (let start = 1; start < fineBearings.length - 3; start++) {
+    const startDistance = (fineSampled[start]?.distance || 0) * 1000;
+    let cumulativeLeft = 0;
+    let cumulativeRight = 0;
+    let leftSegments = 0;
+    let rightSegments = 0;
+    const leftIndices = [];
+    const rightIndices = [];
+    let firstCurveDistance = null;
+    let lastCurveDistance = null;
+    let end = start;
+    for (let cursor = start; cursor < Math.min(fineBearings.length, start + 20); cursor++) {
+      const cursorDistance = (fineSampled[cursor]?.distance || 0) * 1000;
+      if (cursorDistance - startDistance > 350) break;
+      const curve = normalizeAngleDiff(fineBearings[cursor] - fineBearings[cursor - 1]);
+      const isCurve = Math.abs(curve) > 6;
+      if (!isCurve && firstCurveDistance === null && cursorDistance - startDistance > 60) break;
+      if (isCurve && lastCurveDistance !== null && cursorDistance - lastCurveDistance > 60) break;
+      if (isCurve) {
+        if (firstCurveDistance === null) firstCurveDistance = cursorDistance;
+        lastCurveDistance = cursorDistance;
+      }
+      if (curve < -6) { cumulativeLeft += Math.abs(curve); leftSegments += 1; leftIndices.push(cursor); }
+      else if (curve > 6) { cumulativeRight += curve; rightSegments += 1; rightIndices.push(cursor); }
+      end = cursor;
+    }
+    const dominantCurve = Math.max(cumulativeLeft, cumulativeRight);
+    const secondaryCurve = Math.min(cumulativeLeft, cumulativeRight);
+    const dominantSegments = cumulativeLeft >= cumulativeRight ? leftSegments : rightSegments;
+    // A roundabout must contain a sustained circular sweep. These stricter
+    // thresholds prevent ordinary bends or hairpins being announced as one.
+    const dominantIndices = cumulativeLeft >= cumulativeRight ? leftIndices : rightIndices;
+    const arcStart = fineSampled[dominantIndices[0]];
+    const arcEnd = fineSampled[dominantIndices[dominantIndices.length - 1] + 1] || fineSampled[dominantIndices[dominantIndices.length - 1]];
+    const arcLength = arcStart && arcEnd ? Math.max(0, ((arcEnd.distance || 0) - (arcStart.distance || 0)) * 1000) : Infinity;
+    const radius = dominantCurve > 0 ? arcLength / (dominantCurve * Math.PI / 180) : Infinity;
+    // En España (circulación por la derecha) las rotondas se recorren en
+    // sentido antihorario: el arco gira a la izquierda. Además el radio de
+    // una rotonda urbana/interurbana es pequeño; una curva de carretera no.
+    const isCounterClockwise = cumulativeLeft > cumulativeRight;
+    if (dominantSegments >= 3 && dominantCurve >= 100 && dominantCurve >= secondaryCurve * 1.45 && end > start
+      && isCounterClockwise && radius >= 6 && radius <= 45) {
+      // The first small deflection is commonly the approach lane rather than
+      // the roundabout itself. Confirm entry on the second circular segment.
+      const entryIndex = dominantIndices[Math.min(1, dominantIndices.length - 1)];
+      const exitIndex = dominantIndices[dominantIndices.length - 1];
+      const entryDistance = (fineSampled[entryIndex]?.distance || 0) * 1000;
+      const exit = roundaboutExitFromSweep(dominantCurve);
+      roundabouts.push({
+        lat: fineSampled[entryIndex].lat,
+        lng: fineSampled[entryIndex].lng,
+        distance: entryDistance,
+        roundaboutEndDistance: (fineSampled[exitIndex]?.distance || 0) * 1000,
+        turnType: { type: 'roundabout', direction: cumulativeLeft >= cumulativeRight ? 'left' : 'right', exit },
+        bearingBefore: fineBearings[Math.max(0, entryIndex - 1)],
+        bearingAfter: fineBearings[Math.min(exitIndex + 1, fineBearings.length - 1)],
+      });
+      start = exitIndex + 1;
+    }
+  }
+
+  if (roundabouts.length) {
+    const withoutInternalTurns = result.filter((maneuver) => !roundabouts.some((roundabout) =>
+      maneuver.distance >= roundabout.distance - 30 && maneuver.distance <= roundabout.roundaboutEndDistance + 40
+    ));
+    return [...withoutInternalTurns, ...roundabouts].sort((a, b) => a.distance - b.distance);
+  }
+
+  return result;
+}
+
 export default function TurnByTurnNavigator({ gpxTrack, currentPosition: rawPosition, currentSpeed = 0, isOffTrack, remoteRoute = null, language = 'es' }) {
   // Una posición calculada sobre otra ruta (la abierta antes) no vale aquí.
   const currentPosition = rawPosition && rawPosition.trackId !== undefined && gpxTrack?.id !== undefined && rawPosition.trackId !== gpxTrack.id
@@ -150,148 +290,18 @@ export default function TurnByTurnNavigator({ gpxTrack, currentPosition: rawPosi
   }, [currentPosition, currentSpeed, navigationNow, wrongWay]);
 
   const maneuvers = useMemo(() => {
+    const fromGpx = buildGpxManeuvers(gpxTrack, language);
     // Con Valhalla disponible, las maniobras salen del mapa (OSM), no de la
     // forma del GPX: rotondas y salidas son fiables y no se mezclan con curvas.
+    // Los tramos que Valhalla no reconoce se completan con las del GPX.
     if (remoteRoute?.trip?.legs?.length && gpxTrack?.waypoints?.length > 1) {
       const fromMap = buildValhallaManeuvers(remoteRoute, gpxTrack.waypoints);
-      if (fromMap.length) return fromMap;
-    }
-    if (!gpxTrack?.waypoints || gpxTrack.waypoints.length < 3) return [];
-    const waypoints = gpxTrack.waypoints;
-
-    // Sample waypoints at regular intervals to reduce GPS noise
-    const sampled = [];
-    const SAMPLE_DIST = 50; // meters
-    let lastSampleDist = -Infinity;
-    for (const wp of waypoints) {
-      const distM = (wp.distance || 0) * 1000;
-      if (distM - lastSampleDist >= SAMPLE_DIST || sampled.length === 0) {
-        sampled.push(wp);
-        lastSampleDist = distM;
+      if (fromMap.length) {
+        const totalMeters = (Number(gpxTrack.waypoints[gpxTrack.waypoints.length - 1].distance) || 0) * 1000;
+        return mergeUncoveredManeuvers(fromMap, fromGpx, totalMeters);
       }
     }
-    if (sampled.length < 3) return [];
-
-    // Calculate bearings between consecutive sampled points
-    const bearings = [];
-    for (let i = 0; i < sampled.length - 1; i++) {
-      bearings.push(calculateBearing(sampled[i].lat, sampled[i].lng, sampled[i + 1].lat, sampled[i + 1].lng));
-    }
-
-    // Ignore GPS noise and gentle bends; announce only a meaningful change.
-    const MIN_TURN = 32; // degrees
-    const MIN_DIST_BETWEEN = 150; // meters
-    const result = [];
-    let lastManeuverDist = -Infinity;
-
-    for (let i = 1; i < bearings.length; i++) {
-      const diff = normalizeAngleDiff(bearings[i] - bearings[i - 1]);
-      if (Math.abs(diff) >= MIN_TURN) {
-        const wp = sampled[i];
-        const distM = (wp.distance || 0) * 1000;
-        if (distM - lastManeuverDist < MIN_DIST_BETWEEN) continue;
-
-        const turnType = getTurnType(diff);
-        result.push({
-          lat: wp.lat,
-          lng: wp.lng,
-          distance: distM,
-          turnType,
-          instruction: getTurnInstruction(turnType, distM, language),
-          bearingBefore: bearings[i - 1],
-          bearingAfter: bearings[i],
-        });
-        lastManeuverDist = distM;
-      }
-    }
-
-    // Detect compact, sustained circular curves in either direction. Recorded
-    // GPX tracks can be traversed in reverse, so the sign cannot be assumed.
-    // Exit number is derived from approach/departure headings.
-    const fineSampled = [];
-    let lastFineDistance = -Infinity;
-    for (const waypoint of waypoints) {
-      const distance = (waypoint.distance || 0) * 1000;
-      if (distance - lastFineDistance >= 5 || fineSampled.length === 0) {
-        fineSampled.push(waypoint);
-        lastFineDistance = distance;
-      }
-    }
-    const fineBearings = [];
-    for (let index = 0; index < fineSampled.length - 1; index++) {
-      fineBearings.push(calculateBearing(fineSampled[index].lat, fineSampled[index].lng, fineSampled[index + 1].lat, fineSampled[index + 1].lng));
-    }
-
-    const roundabouts = [];
-    for (let start = 1; start < fineBearings.length - 3; start++) {
-      const startDistance = (fineSampled[start]?.distance || 0) * 1000;
-      let cumulativeLeft = 0;
-      let cumulativeRight = 0;
-      let leftSegments = 0;
-      let rightSegments = 0;
-      const leftIndices = [];
-      const rightIndices = [];
-      let firstCurveDistance = null;
-      let lastCurveDistance = null;
-      let end = start;
-      for (let cursor = start; cursor < Math.min(fineBearings.length, start + 20); cursor++) {
-        const cursorDistance = (fineSampled[cursor]?.distance || 0) * 1000;
-        if (cursorDistance - startDistance > 350) break;
-        const curve = normalizeAngleDiff(fineBearings[cursor] - fineBearings[cursor - 1]);
-        const isCurve = Math.abs(curve) > 6;
-        if (!isCurve && firstCurveDistance === null && cursorDistance - startDistance > 60) break;
-        if (isCurve && lastCurveDistance !== null && cursorDistance - lastCurveDistance > 60) break;
-        if (isCurve) {
-          if (firstCurveDistance === null) firstCurveDistance = cursorDistance;
-          lastCurveDistance = cursorDistance;
-        }
-        if (curve < -6) { cumulativeLeft += Math.abs(curve); leftSegments += 1; leftIndices.push(cursor); }
-        else if (curve > 6) { cumulativeRight += curve; rightSegments += 1; rightIndices.push(cursor); }
-        end = cursor;
-      }
-      const dominantCurve = Math.max(cumulativeLeft, cumulativeRight);
-      const secondaryCurve = Math.min(cumulativeLeft, cumulativeRight);
-      const dominantSegments = cumulativeLeft >= cumulativeRight ? leftSegments : rightSegments;
-      // A roundabout must contain a sustained circular sweep. These stricter
-      // thresholds prevent ordinary bends or hairpins being announced as one.
-      const dominantIndices = cumulativeLeft >= cumulativeRight ? leftIndices : rightIndices;
-      const arcStart = fineSampled[dominantIndices[0]];
-      const arcEnd = fineSampled[dominantIndices[dominantIndices.length - 1] + 1] || fineSampled[dominantIndices[dominantIndices.length - 1]];
-      const arcLength = arcStart && arcEnd ? Math.max(0, ((arcEnd.distance || 0) - (arcStart.distance || 0)) * 1000) : Infinity;
-      const radius = dominantCurve > 0 ? arcLength / (dominantCurve * Math.PI / 180) : Infinity;
-      // En España (circulación por la derecha) las rotondas se recorren en
-      // sentido antihorario: el arco gira a la izquierda. Además el radio de
-      // una rotonda urbana/interurbana es pequeño; una curva de carretera no.
-      const isCounterClockwise = cumulativeLeft > cumulativeRight;
-      if (dominantSegments >= 3 && dominantCurve >= 100 && dominantCurve >= secondaryCurve * 1.45 && end > start
-        && isCounterClockwise && radius >= 6 && radius <= 45) {
-        // The first small deflection is commonly the approach lane rather than
-        // the roundabout itself. Confirm entry on the second circular segment.
-        const entryIndex = dominantIndices[Math.min(1, dominantIndices.length - 1)];
-        const exitIndex = dominantIndices[dominantIndices.length - 1];
-        const entryDistance = (fineSampled[entryIndex]?.distance || 0) * 1000;
-        const exit = roundaboutExitFromSweep(dominantCurve);
-        roundabouts.push({
-          lat: fineSampled[entryIndex].lat,
-          lng: fineSampled[entryIndex].lng,
-          distance: entryDistance,
-          roundaboutEndDistance: (fineSampled[exitIndex]?.distance || 0) * 1000,
-          turnType: { type: 'roundabout', direction: cumulativeLeft >= cumulativeRight ? 'left' : 'right', exit },
-          bearingBefore: fineBearings[Math.max(0, entryIndex - 1)],
-          bearingAfter: fineBearings[Math.min(exitIndex + 1, fineBearings.length - 1)],
-        });
-        start = exitIndex + 1;
-      }
-    }
-
-    if (roundabouts.length) {
-      const withoutInternalTurns = result.filter((maneuver) => !roundabouts.some((roundabout) =>
-        maneuver.distance >= roundabout.distance - 30 && maneuver.distance <= roundabout.roundaboutEndDistance + 40
-      ));
-      return [...withoutInternalTurns, ...roundabouts].sort((a, b) => a.distance - b.distance);
-    }
-
-    return result;
+    return fromGpx;
   }, [gpxTrack, remoteRoute, language]);
 
   useEffect(() => {

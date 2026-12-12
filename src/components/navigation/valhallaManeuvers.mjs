@@ -95,64 +95,124 @@ export function locateOnTrack(point, waypoints, expectedMeters, windowMeters = 4
   return best;
 }
 
+// Todos los pasos del GPX cerca de un punto (uno por pasada: ida, vuelta,
+// bucles). Cada pasada es el tramo continuo de segmentos a menos de maxOffset.
+export function trackPassesNear(point, waypoints, maxOffset = 40) {
+  const passes = [];
+  let current = null;
+  for (let i = 0; i < waypoints.length - 1; i++) {
+    const a = waypoints[i], b = waypoints[i + 1];
+    const { t, offset } = projectOnSegment(point, a, b);
+    if (offset <= maxOffset) {
+      const aDist = (Number(a.distance) || 0) * 1000, bDist = (Number(b.distance) || 0) * 1000;
+      const candidate = { offset, distance: aDist + t * (bDist - aDist) };
+      if (!current) { current = candidate; passes.push(current); }
+      else if (candidate.offset < current.offset) Object.assign(current, candidate);
+    } else {
+      current = null;
+    }
+  }
+  return passes;
+}
+
+// Coloca un punto del mapa en el GPX: entre las pasadas cercanas a partir de
+// `fromMeters` (las maniobras van en orden), la más próxima a donde se espera.
+// Sin pasada cercana → null: mejor no anunciar una maniobra que anunciarla en
+// un kilómetro equivocado.
+export function locateInOrder(point, waypoints, fromMeters, expectedMeters = fromMeters, maxOffset = 40) {
+  const passes = trackPassesNear(point, waypoints, maxOffset).filter((pass) => pass.distance >= fromMeters - 30);
+  if (!passes.length) return null;
+  return passes.reduce((best, pass) => (Math.abs(pass.distance - expectedMeters) < Math.abs(best.distance - expectedMeters) ? pass : best));
+}
+
 export function buildValhallaManeuvers(response, waypoints) {
   const legs = response?.trip?.legs || [];
   if (!legs.length || !Array.isArray(waypoints) || waypoints.length < 2) return [];
-  const gpxTotal = (Number(waypoints[waypoints.length - 1].distance) || 0) * 1000;
-  const routeTotal = legs.reduce((sum, leg) => sum + (leg.maneuvers || []).reduce((s, m) => s + (Number(m.length) || 0) * 1000, 0), 0);
-  const scale = routeTotal > 0 && gpxTotal > 0 ? gpxTotal / routeTotal : 1;
 
+  // Cada maniobra se sitúa por su posición real sobre el GPX, nunca
+  // repartiendo la longitud de Valhalla: si Valhalla no consigue ajustar parte
+  // de la ruta (caminos, calles que no reconoce) la suma no cuadra con el GPX
+  // y las rotondas acababan kilómetros más adelante de donde están.
   const result = [];
-  let routeDistance = 0;
-  let lastDistance = 0;
+  const coverage = [];
+  let cursor = 0;
   for (const leg of legs) {
     const shape = legShape(leg);
     const legManeuvers = leg.maneuvers || [];
-    let roundaboutExitPoint = null;
+    // Dentro de un tramo, la distancia de Valhalla desde su inicio sí es
+    // fiable (desempata pasadas en un ida y vuelta); entre tramos no, porque
+    // puede faltar un trozo de ruta sin ajustar.
+    const legLength = legManeuvers.reduce((sum, m) => sum + (Number(m.length) || 0) * 1000, 0);
+    const legStart = shape.length ? locateInOrder(shape[0], waypoints, cursor) : null;
+    const startMeters = legStart ? legStart.distance : cursor;
+    const legEnd = shape.length ? locateInOrder(shape[shape.length - 1], waypoints, startMeters, startMeters + legLength) : null;
+    if (legStart && legEnd && legEnd.distance > legStart.distance) coverage.push([legStart.distance, legEnd.distance]);
+    const legScale = legStart && legEnd && legLength > 0 && legEnd.distance > legStart.distance ? (legEnd.distance - legStart.distance) / legLength : 1;
+    if (legStart) cursor = Math.max(cursor, legStart.distance);
+    let legRoute = 0;
     for (const [index, maneuver] of legManeuvers.entries()) {
+      const expected = startMeters + legRoute * legScale;
+      legRoute += (Number(maneuver.length) || 0) * 1000;
       let turnType = valhallaTurnType(maneuver);
-      if (turnType?.type === 'roundabout') {
+      if (!turnType) continue;
+      let roundaboutExitPoint = null;
+      if (turnType.type === 'roundabout') {
         // Ángulo real de la salida: rumbo al entrar frente al rumbo al salir.
         const exitManeuver = legManeuvers.slice(index + 1).find((m) => Number(m.type) === 27);
         const relativeTurn = relativeTurnFromBearings(maneuver.bearing_before, exitManeuver?.bearing_after);
         if (relativeTurn !== null) turnType = { ...turnType, relativeTurn };
         roundaboutExitPoint = exitManeuver ? shape[Number(exitManeuver.begin_shape_index) || 0] || null : null;
-      } else {
-        roundaboutExitPoint = null;
       }
       const point = shape[Number(maneuver.begin_shape_index) || 0];
-      if (turnType && point) {
-        const expected = routeDistance * scale;
-        const window = Math.max(400, expected * 0.05);
-        const located = locateOnTrack(point, waypoints, expected, window);
-        const distance = Math.max(lastDistance, located && located.offset < 60 ? located.distance : expected);
-        // Rotonda: la instrucción sigue activa hasta que sales de ella.
-        let roundaboutEnd = null;
-        if (turnType.type === 'roundabout' && roundaboutExitPoint) {
-          const located = locateOnTrack(roundaboutExitPoint, waypoints, distance + 60, 250);
-          if (located && located.offset < 60 && located.distance > distance) {
-            roundaboutEnd = { roundaboutEndDistance: located.distance, exitLat: roundaboutExitPoint.lat, exitLng: roundaboutExitPoint.lng };
-          }
+      if (!point) continue;
+      const located = locateInOrder(point, waypoints, cursor, expected);
+      if (!located) continue;
+      const distance = located.distance;
+      // Rotonda: la instrucción sigue activa hasta que sales de ella.
+      let roundaboutEnd = null;
+      if (turnType.type === 'roundabout' && roundaboutExitPoint) {
+        const exitLocated = locateInOrder(roundaboutExitPoint, waypoints, distance);
+        if (exitLocated && exitLocated.distance > distance && exitLocated.distance - distance < 400) {
+          roundaboutEnd = { roundaboutEndDistance: exitLocated.distance, exitLat: roundaboutExitPoint.lat, exitLng: roundaboutExitPoint.lng };
         }
-        result.push({
-          ...(roundaboutEnd || {}),
-          lat: point.lat,
-          lng: point.lng,
-          distance,
-          turnType,
-          instruction: maneuver.verbal_pre_transition_instruction || maneuver.instruction || '',
-          streetNames: maneuver.street_names || [],
-          source: 'valhalla',
-          // Tramo ajustado ignorando sentidos únicos (carrera en contrasentido):
-          // el número de salida de las rotondas puede no ser exacto.
-          againstTraffic: Number(maneuver.type) === ROUNDABOUT_ENTER && typeof maneuver.roundabout_against_traffic === 'boolean'
-            ? maneuver.roundabout_against_traffic
-            : Boolean(leg.relaxed),
-        });
-        lastDistance = distance;
       }
-      routeDistance += (Number(maneuver.length) || 0) * 1000;
+      result.push({
+        ...(roundaboutEnd || {}),
+        lat: point.lat,
+        lng: point.lng,
+        distance,
+        turnType,
+        instruction: maneuver.verbal_pre_transition_instruction || maneuver.instruction || '',
+        streetNames: maneuver.street_names || [],
+        source: 'valhalla',
+        // Tramo ajustado ignorando sentidos únicos (carrera en contrasentido):
+        // el número de salida de las rotondas puede no ser exacto.
+        againstTraffic: Number(maneuver.type) === ROUNDABOUT_ENTER && typeof maneuver.roundabout_against_traffic === 'boolean'
+          ? maneuver.roundabout_against_traffic
+          : Boolean(leg.relaxed),
+      });
+      cursor = distance;
     }
+    if (legEnd) cursor = Math.max(cursor, legEnd.distance);
   }
+  // Tramos del GPX que Valhalla sí ha reconocido (el resto se completa con
+  // las curvas del propio GPX en el navegador).
+  result.coverage = coverage;
   return result;
+}
+
+// Junta las maniobras de Valhalla con las del dibujo del GPX en los tramos
+// que Valhalla no ha cubierto.
+export function mergeUncoveredManeuvers(fromMap, fromGpx, totalMeters, minGap = 250) {
+  const coverage = (fromMap.coverage || []).slice().sort((a, b) => a[0] - b[0]);
+  const gaps = [];
+  let position = 0;
+  for (const [start, end] of coverage) {
+    if (start - position > minGap) gaps.push([position, start]);
+    position = Math.max(position, end);
+  }
+  if (totalMeters - position > minGap) gaps.push([position, totalMeters]);
+  if (!coverage.length) return fromGpx;
+  const extra = fromGpx.filter((m) => gaps.some(([a, b]) => m.distance > a + 30 && m.distance < b - 30));
+  return [...fromMap, ...extra].sort((a, b) => a.distance - b.distance);
 }

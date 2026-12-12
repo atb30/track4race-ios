@@ -34,7 +34,7 @@
 #define CFG_WIFI_PASS "track4race"
 #endif
 #define BOOT_BUTTON_PIN 0
-#define FW_VERSION "1.5.1"
+#define FW_VERSION "1.5.2"
 
 TinyGsm modem(SerialAT);
 TinyGsmClientSecure clientTls(modem, 0);
@@ -56,6 +56,8 @@ struct Cfg {
   String mac[3];                       // 0 pulso, 1 potencia, 2 cadencia
   String mname[3];                     // nombre de cada sensor emparejado
   String ctlHost;                      // servidor de Track4Race (control remoto de sensores)
+  uint32_t planMB;                     // datos de la tarifa al mes (MB, 0 = sin límite)
+  uint8_t billDay;                     // día de corte de la tarifa (1-28, 0 = solo a mano)
 };
 Cfg cfg;
 std::mutex mx;                         // protege cfg y st
@@ -86,6 +88,8 @@ static void loadCfg() {
   cfg.mac[2]  = prefs.getString("macCsc", CFG_CSC_MAC);
   cfg.mname[0] = prefs.getString("nmHr", ""); cfg.mname[1] = prefs.getString("nmPwr", ""); cfg.mname[2] = prefs.getString("nmCsc", "");
   cfg.ctlHost = prefs.getString("ctlHost", CFG_CTL_HOST);
+  cfg.planMB  = prefs.getULong("planMB", 0);
+  cfg.billDay = prefs.getUChar("billDay", 0);
   prefs.end();
   if (cfg.ssid.length() == 0) {
     uint64_t id = ESP.getEfuseMac();
@@ -109,6 +113,8 @@ static void saveCfg() {           // llamar con mx bloqueado
   prefs.putString("macCsc", cfg.mac[2]);
   prefs.putString("nmHr", cfg.mname[0]); prefs.putString("nmPwr", cfg.mname[1]); prefs.putString("nmCsc", cfg.mname[2]);
   prefs.putString("ctlHost", cfg.ctlHost);
+  prefs.putULong("planMB", cfg.planMB);
+  prefs.putUChar("billDay", cfg.billDay);
   prefs.end();
 }
 
@@ -122,6 +128,50 @@ struct Status {
 };
 Status st;
 String g_deviceId;
+
+// ============================================================
+//  Contador de datos (consumo de la tarifa)
+//  Cuenta lo que el tracker envía y recibe por la SIM (y aparte por WiFi), con una
+//  estimación de lo que añade la red: cabeceras TCP/IP, registros TLS y el saludo TLS
+//  de cada conexión nueva. Es una estimación: la operadora puede contar algo distinto.
+// ============================================================
+#define OVH_PKT       52      // cabeceras IP + TCP de cada paquete
+#define OVH_TLS_REC   29      // cabecera y cifrado de cada registro TLS
+#define OVH_TLS_HS  5500      // saludo TLS de una conexión nueva (certificados incluidos)
+#define OVH_TCP_HS   300      // abrir y cerrar una conexión TCP + DNS
+struct DataMeter {
+  uint64_t sim = 0, wifi = 0;          // desde la última puesta a cero
+  uint64_t simBoot = 0;                // SIM desde que se encendió
+  String since;                        // fecha de la puesta a cero
+  uint32_t cycle = 0;                  // ciclo de la tarifa (aaaamm) de la última puesta a cero automática
+  uint64_t savedSim = 0, savedWifi = 0;
+} dm;
+volatile int g_year = 0, g_month = 0, g_day = 0;   // fecha del GPS
+
+static void dmLoad() {
+  prefs.begin("t4rdata", true);
+  dm.sim = prefs.getULong64("sim", 0); dm.wifi = prefs.getULong64("wifi", 0);
+  dm.since = prefs.getString("since", ""); dm.cycle = prefs.getULong("cycle", 0);
+  prefs.end();
+  dm.savedSim = dm.sim; dm.savedWifi = dm.wifi;
+}
+static void dmSave() {                 // llamar con mx bloqueado
+  prefs.begin("t4rdata", false);
+  prefs.putULong64("sim", dm.sim); prefs.putULong64("wifi", dm.wifi);
+  prefs.putString("since", dm.since); prefs.putULong("cycle", dm.cycle);
+  prefs.end();
+  dm.savedSim = dm.sim; dm.savedWifi = dm.wifi;
+}
+static String gpsDate() {
+  if (g_year < 2020) return "";
+  char b[12]; snprintf(b, sizeof(b), "%02d/%02d/%04d", g_day, g_month, g_year); return b;
+}
+static void dmReset(const char* why) {  // llamar con mx bloqueado
+  dm.sim = 0; dm.wifi = 0;
+  dm.since = gpsDate();
+  dmSave();
+  Serial.printf("[DATOS] Contador a cero (%s)\n", why);
+}
 volatile size_t bCount = 0;
 
 // ============================================================
@@ -436,6 +486,9 @@ static void handleStatus() {
     j += "\"err\":\"" + jsonEsc(st.lastErr) + "\",";
     j += "\"host\":\"" + jsonEsc(cfg.host) + "\",";
     j += "\"sendSec\":" + String(cfg.sendSec) + ",";
+    j += "\"dSim\":" + String((double)dm.sim / 1048576.0, 3) + ",\"dWifi\":" + String((double)dm.wifi / 1048576.0, 3) + ",";
+    j += "\"dBoot\":" + String((double)dm.simBoot / 1048576.0, 3) + ",\"dSince\":\"" + jsonEsc(dm.since) + "\",";
+    j += "\"planMB\":" + String(cfg.planMB) + ",\"billDay\":" + String(cfg.billDay) + ",";
   }
   j += "\"pending\":" + String((unsigned)bCount) + ",";
   {
@@ -472,6 +525,7 @@ static void handleGetConfig() {
   j += "\"staUse\":" + String(cfg.staUse ? "true" : "false") + ",";
   j += "\"sendSec\":" + String(cfg.sendSec) + ",";
   j += "\"ctlHost\":\"" + jsonEsc(cfg.ctlHost) + "\",";
+  j += "\"planMB\":" + String(cfg.planMB) + ",\"billDay\":" + String(cfg.billDay) + ",";
   j += "\"mac\":[\"" + jsonEsc(cfg.mac[0]) + "\",\"" + jsonEsc(cfg.mac[1]) + "\",\"" + jsonEsc(cfg.mac[2]) + "\"]}";
   sendJson(j);
 }
@@ -515,6 +569,11 @@ static void handleSaveConfig() {
         cfg.staUse = server.arg("staUse") != "0";
         g_staRestart = true;
       }
+    } else if (section == "data") {
+      cfg.planMB = (uint32_t)constrain(server.arg("planMB").toInt(), 0L, 10000000L);
+      uint8_t bd = (uint8_t)constrain(server.arg("billDay").toInt(), 0L, 28L);
+      if (bd != cfg.billDay) dm.cycle = 0;           // día nuevo: empieza a contar el ciclo desde ahora
+      cfg.billDay = bd;
     } else err = "Sección desconocida";
     if (!err.length()) saveCfg();
   }
@@ -588,7 +647,7 @@ static String g_otaErr;
 static void handleOtaDone() {
   bool ok = !Update.hasError() && !g_otaErr.length();
   server.sendHeader("Connection", "close");
-  if (ok) { sendJson("{\"ok\":true}"); g_reboot = true; Serial.println("[OTA] Firmware nuevo instalado, reiniciando"); }
+  if (ok) { { std::lock_guard<std::mutex> lk(mx); dmSave(); } sendJson("{\"ok\":true}"); g_reboot = true; Serial.println("[OTA] Firmware nuevo instalado, reiniciando"); }
   else server.send(500, "application/json", "{\"ok\":false,\"err\":\"" + jsonEsc(g_otaErr.length() ? g_otaErr : String(Update.errorString())) + "\"}");
 }
 static void handleOtaUpload() {
@@ -622,7 +681,8 @@ static void webTask(void*) {
   server.on("/api/pair", HTTP_POST, handlePair);
   server.on("/api/wifiscan", HTTP_POST, handleWifiScanStart);
   server.on("/api/wifiscan", HTTP_GET, handleWifiScanList);
-  server.on("/api/reboot", HTTP_POST, []() { sendJson("{\"ok\":true}"); g_reboot = true; });
+  server.on("/api/reboot", HTTP_POST, []() { { std::lock_guard<std::mutex> lk(mx); dmSave(); } sendJson("{\"ok\":true}"); g_reboot = true; });
+  server.on("/api/datareset", HTTP_POST, []() { { std::lock_guard<std::mutex> lk(mx); dmReset("a mano"); } sendJson("{\"ok\":true}"); });
   server.on("/api/update", HTTP_POST, handleOtaDone, handleOtaUpload);
   server.onNotFound([]() {           // portal cautivo: cualquier dirección lleva al menú
     server.sendHeader("Location", "http://192.168.4.1/", true);
@@ -793,6 +853,7 @@ static bool readGps(Point& p) {
   }
   if (!ok) return false;
   int year = (int)info.year; if (year < 100) year += 2000;
+  if (year >= 2020) { g_year = year; g_month = info.month; g_day = info.day; }
   p.lat     = (float)info.latitude;
   p.lon     = (float)info.longitude;
   p.speedKn = (float)info.speed;
@@ -828,11 +889,29 @@ bool curVia = false;
 // TinyGSM por defecto espera hasta 75 s al conectar y 15 s al cerrar: con mala
 // cobertura eso deja el tracker «atascado». Aquí: 12 s para conectar, 0,3 s para cerrar.
 #define NET_CONNECT_TIMEOUT_S 12
+
+static bool isSim(const Client* c) { return c == &clientTls || c == &clientTcp || c == &clientCtl; }
+static bool isTls(const Client* c) { return c == &clientTls || c == &clientCtl || c == &wifiTls || c == &wifiCtl; }
+static void meterAdd(const Client* c, uint32_t bytes) {
+  std::lock_guard<std::mutex> lk(mx);
+  if (isSim(c)) { dm.sim += bytes; dm.simBoot += bytes; } else dm.wifi += bytes;
+}
+// una petición y su respuesta: datos + cabeceras de ~4 paquetes (+1 por cada 1400 bytes) + TLS
+static void meterExchange(const Client* c, uint32_t up, uint32_t down) {
+  uint32_t ovh = (4 + (up + down) / 1400) * OVH_PKT + (isTls(c) ? 2 * OVH_TLS_REC : 0);
+  meterAdd(c, up + down + ovh);
+}
+static uint32_t g_rx = 0;              // bytes leídos en la respuesta en curso
+static inline int rd(Client& c) { int v = c.read(); if (v >= 0) g_rx++; return v; }
+
 static bool netConnect(Client* c, const char* host, uint16_t port) {
-  if (c == &clientTls) return clientTls.connect(host, port, NET_CONNECT_TIMEOUT_S);
-  if (c == &clientTcp) return clientTcp.connect(host, port, NET_CONNECT_TIMEOUT_S);
-  if (c == &clientCtl) return clientCtl.connect(host, port, NET_CONNECT_TIMEOUT_S);
-  return c->connect(host, port);                       // WiFi
+  bool ok;
+  if (c == &clientTls) ok = clientTls.connect(host, port, NET_CONNECT_TIMEOUT_S);
+  else if (c == &clientTcp) ok = clientTcp.connect(host, port, NET_CONNECT_TIMEOUT_S);
+  else if (c == &clientCtl) ok = clientCtl.connect(host, port, NET_CONNECT_TIMEOUT_S);
+  else ok = c->connect(host, port);                    // WiFi
+  meterAdd(c, isTls(c) ? OVH_TLS_HS : OVH_TCP_HS);     // también cuenta si falla: el intento gasta
+  return ok;
 }
 static void netStop(Client* c) {
   if (c == &clientTls) clientTls.stop(300);
@@ -869,7 +948,7 @@ static int readHttpStatus() {
   bool headersDone = false;
   while (millis() - start < 3000) {                    // la respuesta de Traccar tarda décimas
     if (!cl->available()) { delay(2); continue; }
-    char c = cl->read();
+    char c = rd(*cl);
     if (c == '\r') continue;
     if (c != '\n') { line += c; continue; }
     if (status < 0) {
@@ -882,7 +961,7 @@ static int readHttpStatus() {
     line = "";
   }
   while (headersDone && contentLen > 0 && millis() - start < 3000) {
-    if (cl->available()) { cl->read(); contentLen--; } else delay(2);
+    if (cl->available()) { rd(*cl); contentLen--; } else delay(2);
   }
   return headersDone ? status : -1;
 }
@@ -905,12 +984,15 @@ static bool sendPoint(const Point& p) {
   if (p.cad  >= 0) n += snprintf(q + n, sizeof(q) - n, "&cadence=%d", p.cad);
   if (p.batt >= 0) n += snprintf(q + n, sizeof(q) - n, "&batt=%d", p.batt);
 
+  static const char TAIL[] = "\r\nUser-Agent: Track4Race-LilyGO\r\nConnection: keep-alive\r\n\r\n";
   cl->print(q);
   cl->print(" HTTP/1.1\r\nHost: ");
   cl->print(curHost);
-  cl->print("\r\nUser-Agent: Track4Race-LilyGO\r\nConnection: keep-alive\r\n\r\n");
+  cl->print(TAIL);
 
+  g_rx = 0;
   int status = readHttpStatus();
+  meterExchange(cl, n + 17 + curHost.length() + sizeof(TAIL) - 1, g_rx);
   {
     std::lock_guard<std::mutex> lk(mx);
     st.lastHttp = status;
@@ -933,6 +1015,7 @@ void setup() {
   Serial.println("\n=== Track4Race tracker - LilyGO T-SIM7670G-S3 ===");
 
   loadCfg();
+  dmLoad();
   wifiTls.setInsecure();               // igual que el módem: cifrado sin validar certificado
   wifiCtl.setInsecure();
   wifiTls.setHandshakeTimeout(10);      // por defecto son 120 s: con WiFi mala se quedaría parado
@@ -1073,7 +1156,7 @@ static int readHttpResponse(Client& c, String& bodyOut, uint32_t timeoutMs = 400
     line = "";
     while (millis() - start < timeoutMs) {
       if (!c.available()) { if (!c.connected()) return false; delay(2); continue; }
-      char ch = c.read();
+      char ch = rd(c);
       if (ch == '\r') continue;
       if (ch == '\n') return true;
       line += ch;
@@ -1091,7 +1174,7 @@ static int readHttpResponse(Client& c, String& bodyOut, uint32_t timeoutMs = 400
   bodyOut = "";
   auto readN = [&](long n) {
     while (n > 0 && millis() - start < timeoutMs) {
-      if (c.available()) { char ch = c.read(); if (bodyOut.length() < 6000) bodyOut += ch; n--; } else delay(2);
+      if (c.available()) { char ch = rd(c); if (bodyOut.length() < 6000) bodyOut += ch; n--; } else delay(2);
     }
   };
   if (chunked) {
@@ -1126,12 +1209,17 @@ static void controlSync(bool viaWifi) {
     if (!netConnect(&c, host.c_str(), 443)) { Serial.println("[CTL] No conecta con Track4Race"); return; }
   }
   String body = buildReport();
-  c.print("POST /api/l4r/sensors HTTP/1.1\r\nHost: "); c.print(host);
-  c.print("\r\nContent-Type: application/json\r\nUser-Agent: Track4Race-LilyGO/" FW_VERSION "\r\nConnection: keep-alive\r\nContent-Length: ");
-  c.print(body.length()); c.print("\r\n\r\n"); c.print(body);
+  static const char H1[] = "POST /api/l4r/sensors HTTP/1.1\r\nHost: ";
+  static const char H2[] = "\r\nContent-Type: application/json\r\nUser-Agent: Track4Race-LilyGO/" FW_VERSION "\r\nConnection: keep-alive\r\nContent-Length: ";
+  String clen = String(body.length());
+  c.print(H1); c.print(host);
+  c.print(H2);
+  c.print(clen); c.print("\r\n\r\n"); c.print(body);
 
   String resp;
+  g_rx = 0;
   int status = readHttpResponse(c, resp);
+  meterExchange(&c, sizeof(H1) - 1 + host.length() + sizeof(H2) - 1 + clen.length() + 4 + body.length(), g_rx);
   if (status != 200) {
     if (status == 404) Serial.println("[CTL] Track4Race no reconoce este IMEI: dalo de alta en Dispositivos GPS");
     else Serial.printf("[CTL] Respuesta %d\n", status);
@@ -1175,6 +1263,23 @@ void loop() {
   static uint32_t nextGps = 0, lastQueued = 0, lastNetCheck = 0, lastNetTry = 0, lastInfo = 0, nextLiveTry = 0;
   static bool sentOnce = false, gprs = false;
   uint32_t now = millis();
+
+  // ---- contador de datos: guardar cada 5 min y puesta a cero automática el día de corte ----
+  static uint32_t lastDataTick = 0;
+  if (now - lastDataTick > 60000) {
+    lastDataTick = now;
+    static uint8_t mins = 0;
+    std::lock_guard<std::mutex> lk(mx);
+    if (cfg.billDay && g_year >= 2020) {
+      // ciclo de la tarifa: el mes en que empezó el periodo actual (aaaamm)
+      int y = g_year, m = g_month;
+      if (g_day < cfg.billDay) { if (--m == 0) { m = 12; y--; } }
+      uint32_t cyc = (uint32_t)(y * 100 + m);
+      if (dm.cycle == 0) { dm.cycle = cyc; dmSave(); }            // primer día configurado: no borra
+      else if (cyc != dm.cycle) { dm.cycle = cyc; dmReset("día de corte de la tarifa"); }
+    }
+    if (++mins >= 5 && (dm.sim != dm.savedSim || dm.wifi != dm.savedWifi)) { mins = 0; dmSave(); }
+  }
 
   if (g_reconnectSrv) { g_reconnectSrv = false; applyServerCfg(); }
   if (g_reconnectNet) {

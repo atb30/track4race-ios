@@ -115,7 +115,8 @@ export default function Routes() {
       return;
     }
 
-    setIsLoading(true);
+    // Sin lista en pantalla se muestra el cargando; al refrescar, no parpadea.
+    if (!routesCache.current.loaded) setIsLoading(true);
     
     // Check cache first - pero con validación más estricta
     const now = Date.now();
@@ -139,8 +140,9 @@ export default function Routes() {
         });
         setRoutes(userAccessibleRoutes);
       }
+      // La copia guardada solo sirve para enseñar algo al instante: siempre se
+      // piden las rutas al servidor, así una ruta recién compartida aparece ya.
       setIsLoading(false);
-      return;
     }
 
     try {
@@ -268,6 +270,16 @@ export default function Routes() {
     if (currentUser && userRole) {
       loadRoutes();
     }
+  }, [currentUser, userRole, loadRoutes]);
+
+  // Al volver a la app (o a esta pantalla) se recarga la lista, por si te han
+  // compartido una ruta mientras tanto.
+  useEffect(() => {
+    if (!currentUser || !userRole) return undefined;
+    const refresh = () => { if (document.visibilityState === 'visible') loadRoutes(); };
+    document.addEventListener('visibilitychange', refresh);
+    window.addEventListener('focus', refresh);
+    return () => { document.removeEventListener('visibilitychange', refresh); window.removeEventListener('focus', refresh); };
   }, [currentUser, userRole, loadRoutes]);
 
   const activateRoute = async (routeId) => {

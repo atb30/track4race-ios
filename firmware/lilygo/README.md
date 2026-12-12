@@ -8,6 +8,15 @@ Firmware que convierte la placa en un localizador de carrera:
 - Sin cobertura guarda hasta 10 minutos de puntos y los manda al volver la red
   (primero el punto actual, que es el que se ve en directo; luego los atrasados)
 
+## Novedades 1.5.2
+
+- **Contador de datos** en el menú del tracker (Estado → Consumo de datos): lo gastado por la SIM
+  desde la última puesta a cero (con barra sobre la tarifa), desde que se encendió y por WiFi.
+  Botón para ponerlo a cero, y en Red móvil → Tarifa de datos: MB de la tarifa y día de corte
+  (se pone a cero solo ese día, con la fecha del GPS). Se guarda en la placa cada 5 minutos.
+- Es una estimación: cuenta lo enviado y recibido y añade cabeceras TCP/IP, registros TLS y el
+  saludo TLS de cada conexión nueva.
+
 ## Novedades 1.5.1
 
 - El GPS usa **todas las constelaciones** del SIM7670G: GPS + GLONASS + Galileo + BeiDou

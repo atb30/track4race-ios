@@ -103,7 +103,11 @@ const getTurnInstruction = (turnType, distanceMeters, language = 'es') => {
   return language === 'en' ? `In ${distText}, ${action.toLowerCase()} ${turnType.direction === 'right' ? 'right' : 'left'}` : `En ${distText}, ${action.toLowerCase()} a la ${dirText}`;
 };
 
-export default function TurnByTurnNavigator({ gpxTrack, currentPosition, currentSpeed = 0, isOffTrack, remoteRoute = null, language = 'es' }) {
+export default function TurnByTurnNavigator({ gpxTrack, currentPosition: rawPosition, currentSpeed = 0, isOffTrack, remoteRoute = null, language = 'es' }) {
+  // Una posición calculada sobre otra ruta (la abierta antes) no vale aquí.
+  const currentPosition = rawPosition && rawPosition.trackId !== undefined && gpxTrack?.id !== undefined && rawPosition.trackId !== gpxTrack.id
+    ? null
+    : rawPosition;
   const [maneuverIndex, setManeuverIndex] = useState(0);
   const [navigationNow, setNavigationNow] = useState(() => Date.now());
   const closestApproachRef = useRef({ index: -1, distance: Infinity });
@@ -297,6 +301,23 @@ export default function TurnByTurnNavigator({ gpxTrack, currentPosition, current
     setManeuverIndex(initialIndex);
     closestApproachRef.current = { index: initialIndex, distance: Infinity };
   }, [gpxTrack?.id, maneuvers]);
+
+  // Si tu posición en la ruta se corrige hacia atrás (estabas colocado en la
+  // pasada equivocada de una zona por la que se pasa dos veces), la siguiente
+  // maniobra se vuelve a buscar desde donde estás de verdad.
+  const lastTrackDistanceRef = useRef(null);
+  useEffect(() => { lastTrackDistanceRef.current = null; }, [gpxTrack?.id]);
+  useEffect(() => {
+    if (!currentPosition || isOffTrack || !maneuvers.length) return;
+    const distance = Number(currentPosition.distance) || 0;
+    const previous = lastTrackDistanceRef.current;
+    lastTrackDistanceRef.current = distance;
+    if (previous === null || distance >= previous - 100) return;
+    const foundIndex = maneuvers.findIndex((maneuver) => (Number.isFinite(maneuver.roundaboutEndDistance) ? maneuver.roundaboutEndDistance : maneuver.distance) >= distance - 15);
+    const index = foundIndex >= 0 ? foundIndex : maneuvers.length;
+    setManeuverIndex(index);
+    closestApproachRef.current = { index, distance: Infinity };
+  }, [currentPosition, isOffTrack, maneuvers]);
 
   // Al volver al sentido correcto, recolocar la siguiente maniobra según
   // dónde estás de verdad (pudiste retroceder por delante de alguna).

@@ -163,6 +163,31 @@ const findSmartPositionOnTrack = (gpsLat, gpsLng, waypoints, heading, speed, pre
     return potentialMatches[0];
   }
 
+  // Rutas que pasan dos veces por la misma zona (ida y vuelta, bucles): la
+  // misma calle aparece varias veces en el GPX. Sin historial, o para
+  // comprobar que el historial no nos ha dejado en la pasada equivocada, se
+  // elige entre los puntos igual de cercanos el que va en tu sentido de marcha
+  // y, si empatan, el que va antes en la ruta.
+  const moving = Number.isFinite(heading) && heading !== null && (Number(speed) || 0) >= 4;
+  const headingOff = (match) => (moving ? Math.abs(normalizeHeadingDifference(heading, match.routeBearing)) : 0);
+  const nearest = potentialMatches.reduce((best, match) => (match.distanceFromTrack < best.distanceFromTrack ? match : best));
+  const blindBest = () => {
+    const close = potentialMatches.filter((match) => match.distanceFromTrack <= nearest.distanceFromTrack + 15);
+    const aligned = close.filter((match) => headingOff(match) <= 75);
+    return (aligned.length ? aligned : close).slice().sort((a, b) => a.distance - b.distance)[0];
+  };
+  // Marca la elección como dudosa si hay otra pasada claramente mejor: mucho
+  // más cerca de tu GPS, o en tu sentido de marcha cuando la elegida va al revés.
+  const withCheck = (selected) => {
+    const alternative = blindBest();
+    const suspicious = Boolean(alternative && selected && Math.abs(alternative.distance - selected.distance) > 150
+      && (selected.distanceFromTrack > alternative.distanceFromTrack + 25
+        || (moving && headingOff(selected) > 110 && headingOff(alternative) <= 60)));
+    return suspicious ? { ...selected, suspicious: true, alternative } : selected;
+  };
+
+  if (previousTrackPositions.length === 0) return blindBest();
+
   // ENHANCED SMART SELECTION FOR LOOPS
   // console.log(`🔄 MULTIPLE OPTIONS: Found ${potentialMatches.length} potential positions`);
   
@@ -213,7 +238,7 @@ const findSmartPositionOnTrack = (gpsLat, gpsLng, waypoints, heading, speed, pre
       // const progressMeters = selected.distance - lastDistanceMeters;
       // console.log(`   ✅ SELECTED: Km ${(selected.distance/1000).toFixed(2)} (progress: ${progressMeters.toFixed(0)}m, logical progression)`);
       
-      return selected;
+      return withCheck(selected);
     } else {
       // console.log(`   ⚠️  No valid progression candidates - likely at a loop junction`);
     }
@@ -254,7 +279,7 @@ const findSmartPositionOnTrack = (gpsLat, gpsLng, waypoints, heading, speed, pre
       const selected = candidates[0];
       // console.log(`   🎯 ADVANCED SELECTION: Km ${(selected.distance/1000).toFixed(2)} (grouped heuristic)`);
       
-      return selected;
+      return withCheck(selected);
     }
   }
 
@@ -285,7 +310,7 @@ const findSmartPositionOnTrack = (gpsLat, gpsLng, waypoints, heading, speed, pre
   const fallbackSelected = potentialMatches[0];
   // console.log(`   🔄 FALLBACK SELECTED: Km ${(fallbackSelected.distance/1000).toFixed(2)} (closest with forward bias)`);
   
-  return fallbackSelected;
+  return withCheck(fallbackSelected);
 };
 
 // NEW: Helper function to get lat/lng for a given distance on the track
@@ -686,7 +711,7 @@ export default function Navigation() {
   }, [activeTrack?.id, activeTrack?.waypoints]);
 
   // NEW: Track position history for smart detection
-  const [trackPositionHistory, setTrackPositionHistory] = useState([]); const previousPositionsRef = useRef([]); const trackPositionHistoryRef = useRef([]); const lastGpsTimeRef = useRef(Date.now());
+  const [trackPositionHistory, setTrackPositionHistory] = useState([]); const previousPositionsRef = useRef([]); const trackPositionHistoryRef = useRef([]); const suspiciousFixesRef = useRef(0); const positionTrackIdRef = useRef(undefined); const lastGpsTimeRef = useRef(Date.now());
 
   // NEW: Mobile orientation states
   const [showOrientationWarning, setShowOrientationWarning] = useState(false);
@@ -1288,6 +1313,15 @@ export default function Navigation() {
       return averageSpeed < 1 ? 0 : averageSpeed; // Redondear a 0 si es muy lento
     };
 
+    // Al abrir otra ruta (o la misma de nuevo) se olvida dónde estabas: el
+    // historial de la ruta anterior colocaba la primera posición en un punto
+    // equivocado del trazado.
+    if (positionTrackIdRef.current !== (activeTrack?.id ?? null)) {
+      positionTrackIdRef.current = activeTrack?.id ?? null;
+      trackPositionHistoryRef.current = []; setTrackPositionHistory([]);
+      suspiciousFixesRef.current = 0;
+    }
+
     // iPad/iPhone pueden tardar varios segundos en obtener el primer fix,
     // especialmente al iniciar en interior. Evitamos reinicios prematuros.
     const options = { enableHighAccuracy: true, timeout: 30000, maximumAge: 5000 };
@@ -1321,7 +1355,7 @@ export default function Navigation() {
 
       if (activeTrack?.waypoints) {
         // Use the smart position detection
-        const smartPosition = findSmartPositionOnTrack(
+        let smartPosition = findSmartPositionOnTrack(
           latitude, 
           longitude, 
           activeTrack.waypoints, 
@@ -1330,13 +1364,29 @@ export default function Navigation() {
           trackPositionHistoryRef.current
         );
         
+        // Si durante 3 posiciones seguidas hay otra pasada de la ruta claramente
+        // mejor que la que dice el historial, el historial nos tenía en el sitio
+        // equivocado: se recoloca ahí aunque suponga volver hacia atrás.
+        let reacquired = false;
+        if (smartPosition?.suspicious) {
+          suspiciousFixesRef.current += 1;
+          if (suspiciousFixesRef.current >= 3 && smartPosition.alternative) {
+            smartPosition = smartPosition.alternative;
+            trackPositionHistoryRef.current = [];
+            suspiciousFixesRef.current = 0;
+            reacquired = true;
+          }
+        } else {
+          suspiciousFixesRef.current = 0;
+        }
+
         if (smartPosition && smartPosition.distanceFromTrack < OFF_TRACK_THRESHOLD) {
           // USER IS ON TRACK
           offTrackStatus = false;
           let deviceElevation = altitude !== null && altitude !== undefined ? altitude : smartPosition.elevation;
           
           const previousTrackDistance = trackPositionHistoryRef.current[trackPositionHistoryRef.current.length - 1]?.distance;
-          const stableTrackDistance = Number.isFinite(previousTrackDistance)
+          const stableTrackDistance = Number.isFinite(previousTrackDistance) && !reacquired
             ? Math.max(smartPosition.distance, previousTrackDistance - 3)
             : smartPosition.distance;
           const navigationDistance = compensateNavigationDistance(
@@ -1353,6 +1403,7 @@ export default function Navigation() {
             distanceFromTrack: smartPosition.distanceFromTrack,
             heading: heading,
             receivedAt: Date.now(),
+            trackId: activeTrack.id,
           };
           distanceForLiveUpdate = smartPosition.distance;
 

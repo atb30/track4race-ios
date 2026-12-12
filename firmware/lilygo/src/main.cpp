@@ -34,7 +34,7 @@
 #define CFG_WIFI_PASS "track4race"
 #endif
 #define BOOT_BUTTON_PIN 0
-#define FW_VERSION "1.5"
+#define FW_VERSION "1.5.1"
 
 TinyGsm modem(SerialAT);
 TinyGsmClientSecure clientTls(modem, 0);
@@ -726,6 +726,12 @@ static void modemStart() {
     delay(500);
   }
   modem.setGPSBaud(115200);
+  // Todas las constelaciones que admite el SIM7670G: GPS + GLONASS + Galileo + BeiDou
+  // (por defecto el módulo no usa Galileo). Igual que el ejemplo Traccar oficial de LilyGO.
+  if (modem.setGPSMode(GNSS_MODE_GPS_GLONASS_GALILEO_BDS))
+    Serial.println("[GPS] Constelaciones: GPS + GLONASS + Galileo + BeiDou");
+  else
+    Serial.println("[GPS] No se pudo cambiar el modo de constelaciones (se queda el de fábrica)");
   Serial.println("[GPS] Activado");
 
   String imei;

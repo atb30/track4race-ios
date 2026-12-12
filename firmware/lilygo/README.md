@@ -8,6 +8,12 @@ Firmware que convierte la placa en un localizador de carrera:
 - Sin cobertura guarda hasta 10 minutos de puntos y los manda al volver la red
   (primero el punto actual, que es el que se ve en directo; luego los atrasados)
 
+## Novedades 1.5.1
+
+- El GPS usa **todas las constelaciones** del SIM7670G: GPS + GLONASS + Galileo + BeiDou
+  (antes, las de fábrica, sin Galileo). Más satélites: fija antes y la posición es más estable.
+  Al arrancar, el monitor serie muestra `[GPS] Constelaciones: GPS + GLONASS + Galileo + BeiDou`.
+
 ## Novedades 1.5: tiempo real sin atascos
 
 - **Tiempo real primero**: la posición más reciente se envía antes que cualquier otra cosa.

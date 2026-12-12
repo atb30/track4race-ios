@@ -305,14 +305,20 @@ export default function TurnByTurnNavigator({ gpxTrack, currentPosition: rawPosi
   // Si tu posición en la ruta se corrige hacia atrás (estabas colocado en la
   // pasada equivocada de una zona por la que se pasa dos veces), la siguiente
   // maniobra se vuelve a buscar desde donde estás de verdad.
+  // También al incorporarte a la ruta desde otra carretera: la siguiente
+  // maniobra se busca desde el punto exacto por donde entras.
   const lastTrackDistanceRef = useRef(null);
-  useEffect(() => { lastTrackDistanceRef.current = null; }, [gpxTrack?.id]);
+  const wasOffTrackRef = useRef(true);
+  useEffect(() => { lastTrackDistanceRef.current = null; wasOffTrackRef.current = true; }, [gpxTrack?.id]);
   useEffect(() => {
-    if (!currentPosition || isOffTrack || !maneuvers.length) return;
+    if (!currentPosition || isOffTrack) { wasOffTrackRef.current = true; return; }
+    if (!maneuvers.length) return;
     const distance = Number(currentPosition.distance) || 0;
     const previous = lastTrackDistanceRef.current;
+    const joining = wasOffTrackRef.current;
+    wasOffTrackRef.current = false;
     lastTrackDistanceRef.current = distance;
-    if (previous === null || distance >= previous - 100) return;
+    if (!joining && (previous === null || distance >= previous - 100)) return;
     const foundIndex = maneuvers.findIndex((maneuver) => (Number.isFinite(maneuver.roundaboutEndDistance) ? maneuver.roundaboutEndDistance : maneuver.distance) >= distance - 15);
     const index = foundIndex >= 0 ? foundIndex : maneuvers.length;
     setManeuverIndex(index);

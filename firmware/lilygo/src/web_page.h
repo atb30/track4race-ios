@@ -60,6 +60,15 @@ input,select{width:100%;padding:10px;border:1px solid #d5dbe6;border-radius:9px;
   <div class="row"><span>Batería</span><span id="sbat">–</span></div>
   <div class="row"><span>Encendido hace</span><span id="sup">–</span></div>
  </div>
+ <div class="card"><h2>Consumo de datos</h2>
+  <div class="row"><span>Gastado por la SIM</span><span id="dsim">–</span></div>
+  <div id="dbarw" style="display:none;background:#eef2f9;border-radius:6px;height:10px;margin:6px 0 2px"><div id="dbar" style="height:10px;border-radius:6px;background:var(--b);width:0"></div></div>
+  <div class="row"><span>Desde</span><span id="dsince">–</span></div>
+  <div class="row"><span>Desde que se encendió</span><span id="dboot">–</span></div>
+  <div class="row"><span>Por WiFi (no gasta tarifa)</span><span id="dwifi">–</span></div>
+  <div class="hint">Estimación: incluye lo que envía y recibe el tracker y lo que añade la red (cabeceras y cifrado). La operadora puede contar un poco distinto.</div>
+  <button class="btn sec" onclick="dreset()">Poner el contador a cero</button>
+ </div>
  <div class="card"><h2>Actualizar firmware</h2>
   <div class="row"><span>Versión instalada</span><span id="sfw">–</span></div>
   <label>Archivo del firmware (.bin)</label><input type="file" id="fwf" accept=".bin,application/octet-stream">
@@ -107,6 +116,13 @@ input,select{width:100%;padding:10px;border:1px solid #d5dbe6;border-radius:9px;
   <label>PIN de la SIM</label><input id="simPin" inputmode="numeric" placeholder="vacío si no tiene">
   <div class="hint">El PIN se aplica al reiniciar. El APN se aplica al guardar (reconecta los datos).</div>
   <button class="btn" onclick="save('net')">Guardar red móvil</button>
+ </div>
+ <div class="card"><h2>Tarifa de datos</h2>
+  <label>Datos de la tarifa al mes (MB)</label><input id="planMB" inputmode="numeric" placeholder="0 = sin límite (1 GB = 1024 MB)">
+  <label>Día de corte (se pone a cero solo)</label>
+  <select id="billDay"><option value="0">Ninguno: solo a mano</option></select>
+  <div class="hint">El día de corte usa la fecha del GPS. Si la tarifa se renueva un 29, 30 o 31, elige el 28.</div>
+  <button class="btn" onclick="save('data')">Guardar tarifa</button>
  </div>
 </section>
 
@@ -170,9 +186,11 @@ async function status(){try{const s=await (await fetch('/api/status')).json();li
  $('sbat').textContent=s.batt<0?'USB / –':s.batt+' %';let u=s.up;$('sup').textContent=(u>3600?Math.floor(u/3600)+' h ':'')+Math.floor(u%3600/60)+' min';
  let w=!s.staSsid?'sin configurar':(s.staConn?dot(1)+s.staSsid+' · '+s.staRssi+' dBm · '+s.staIp:dot(0,1)+'conectando a '+s.staSsid+'…');
  $('ssta').innerHTML=w;$('wsta').innerHTML=w;$('svia').textContent=s.via=='wifi'?'WiFi':'4G (SIM)';if(s.fw)$('sfw').textContent=s.fw;
+ if(s.dSim!==undefined){let t=mb(s.dSim);if(s.planMB>0){const p=Math.min(100,s.dSim/s.planMB*100);t+=' de '+mb(s.planMB)+' ('+p.toFixed(0)+' %)';$('dbarw').style.display='block';$('dbar').style.width=p+'%';$('dbar').style.background=p>90?'var(--ko)':p>75?'var(--w)':'var(--b)'}else $('dbarw').style.display='none';
+  $('dsim').textContent=t;$('dsince').textContent=(s.dSince||'sin fecha')+(s.billDay?' · se pone a cero el día '+s.billDay:'');$('dboot').textContent=mb(s.dBoot);$('dwifi').textContent=mb(s.dWifi)}
  drawPaired();}catch(e){}}
 async function loadCfg(){cfg=await (await fetch('/api/config')).json();
- ['apn','apnUser','apnPass','simPin','host','port','devId','ssid','wpass','ctlHost'].forEach(k=>$(k).value=cfg[k]);$('tls').value=cfg.tls?'1':'0';$('sendSec').value=String(cfg.sendSec);if(!$('sendSec').value){let o=document.createElement('option');o.value=cfg.sendSec;o.text=cfg.sendSec+' s';$('sendSec').add(o);$('sendSec').value=String(cfg.sendSec)}$('wifiMin').value=String(cfg.wifiMin);$('staSsid').value=cfg.staSsid;$('staPass').value=cfg.staPass;$('staUse').checked=cfg.staUse;drawPaired()}
+ ['apn','apnUser','apnPass','simPin','host','port','devId','ssid','wpass','ctlHost'].forEach(k=>$(k).value=cfg[k]);$('tls').value=cfg.tls?'1':'0';$('sendSec').value=String(cfg.sendSec);if(!$('sendSec').value){let o=document.createElement('option');o.value=cfg.sendSec;o.text=cfg.sendSec+' s';$('sendSec').add(o);$('sendSec').value=String(cfg.sendSec)}$('wifiMin').value=String(cfg.wifiMin);$('staSsid').value=cfg.staSsid;$('staPass').value=cfg.staPass;$('staUse').checked=cfg.staUse;$('planMB').value=cfg.planMB||'';$('billDay').value=String(cfg.billDay||0);drawPaired()}
 async function wscan(){try{await post('/api/wifiscan');$('bws').textContent='Buscando…';$('bws').disabled=true;$('nets').innerHTML='';
  const t=setInterval(async()=>{const r=await (await fetch('/api/wifiscan')).json();if(r.scanning)return;clearInterval(t);
   $('bws').textContent='Buscar de nuevo';$('bws').disabled=false;const n=r.nets.sort((a,b)=>b.rssi-a.rssi);let h='';
@@ -182,7 +200,11 @@ function pickNet(s){$('staSsid').value=s;$('staPass').value='';$('staPass').focu
 async function saveSta(){try{await post('/api/config',{section:'sta',staSsid:$('staSsid').value,staPass:$('staPass').value,staUse:$('staUse').checked?'1':'0'});toast('Conectando…');loadCfg()}catch(e){toast(e.message)}}
 async function forgetSta(){try{await post('/api/config',{section:'sta',staSsid:'',staPass:'',staUse:'1'});toast('Red olvidada');loadCfg()}catch(e){toast(e.message)}}
 function preset(){const p=$('preset').value;if(!p)return;const a=p.split('|');$('apn').value=a[0]||'';$('apnUser').value=a[1]||'';$('apnPass').value=a[2]||''}
+function mb(x){return x>=1024?(x/1024).toFixed(2)+' GB':(x>=100?x.toFixed(0):x>=10?x.toFixed(1):x.toFixed(2))+' MB'}
+async function dreset(){if(!confirm('¿Poner a cero el contador de datos?'))return;try{await post('/api/datareset');toast('Contador a cero');status()}catch(e){toast(e.message)}}
+(function(){const b=$('billDay');for(let i=1;i<=28;i++){const o=document.createElement('option');o.value=i;o.text='Día '+i+' de cada mes';b.add(o)}})();
 async function save(sec){const d={section:sec};
+ if(sec=='data'){d.planMB=$('planMB').value||'0';d.billDay=$('billDay').value}
  if(sec=='net')['apn','apnUser','apnPass','simPin'].forEach(k=>d[k]=$(k).value);
  if(sec=='srv'){['host','port','devId','sendSec','ctlHost'].forEach(k=>d[k]=$(k).value);d.tls=$('tls').value}
  if(sec=='wifi')['ssid','wpass','wifiMin'].forEach(k=>d[k]=$(k).value);

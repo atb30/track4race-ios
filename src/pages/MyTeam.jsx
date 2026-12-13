@@ -101,7 +101,7 @@ export default function MyTeam() {
   const teamOf = (id) => teams.find((t) => t.id === id);
 
   return (
-    <div className="mx-auto max-w-5xl px-4 py-5 sm:px-6 sm:py-6" style={{ paddingTop: 'max(1.25rem, env(safe-area-inset-top, 0px))' }}>
+    <div className="mx-auto max-w-5xl px-4 py-5 sm:px-6 sm:py-6 md:max-w-none" style={{ paddingTop: 'max(1.25rem, env(safe-area-inset-top, 0px))' }}>
       <div className="mb-5 flex items-center gap-3">
         <Link to={createPageUrl('Navigation')} className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-[#E3E7ED] bg-white text-[#0F3D7A]" aria-label={L('Volver al mapa', 'Back to map')}><ArrowLeft className="h-5 w-5" /></Link>
         <div className="min-w-0 flex-1">
@@ -139,8 +139,6 @@ export default function MyTeam() {
             </p>
           )}
 
-          {runners.length > 0 && <TeamLiveMap devices={mapDevices} focus={mapFocus} en={en} />}
-
           {notice && (
             <div className={`mb-4 flex items-start justify-between gap-3 rounded-xl border p-3 text-sm ${notice.tone === 'ok' ? 'border-emerald-200 bg-emerald-50 text-emerald-900' : 'border-amber-200 bg-amber-50 text-amber-900'}`}>
               <span>{notice.text}</span>
@@ -148,7 +146,15 @@ export default function MyTeam() {
             </div>
           )}
 
-          <div className="rounded-2xl border border-[#E3E7ED] bg-white">
+          {/* Mapa grande a la izquierda y lista a la derecha (en móvil, uno encima del otro). */}
+          <div className="md:flex md:items-start md:gap-4">
+          {runners.length > 0 && (
+            <div className="md:sticky md:top-4 md:min-w-0 md:flex-1">
+              <TeamLiveMap devices={mapDevices} focus={mapFocus} en={en} className="h-72 sm:h-96 md:mb-0 md:h-[calc(100dvh-190px)] md:min-h-[440px]" />
+            </div>
+          )}
+          <div className="md:flex md:h-[calc(100dvh-190px)] md:min-h-[440px] md:w-[340px] md:shrink-0 md:flex-col lg:w-[400px]">
+          <div className="rounded-2xl border border-[#E3E7ED] bg-white md:flex md:min-h-0 md:flex-1 md:flex-col">
             <div className="flex flex-wrap items-center gap-2 border-b border-[#EEF1F5] p-3">
               <label className="flex h-10 min-w-[180px] flex-1 items-center gap-2 rounded-xl border border-[#E3E7ED] bg-white px-3">
                 <Search className="h-4 w-4 shrink-0 text-[#5B6474]" />
@@ -168,7 +174,7 @@ export default function MyTeam() {
             {visible.length === 0 ? (
               <p className="py-10 text-center text-sm text-[#5B6474]">{runners.length ? L('Ningún corredor coincide con la búsqueda.', 'No runner matches.') : L('Todavía no tienes corredores. Añade el primero con su dispositivo.', 'No runners yet. Add the first one with its device.')}</p>
             ) : (
-              <ul className="divide-y divide-[#EEF1F5]">
+              <ul className="divide-y divide-[#EEF1F5] md:min-h-0 md:flex-1 md:overflow-y-auto">
                 {visible.map((r) => {
                   const team = teamOf(r.team_id);
                   const liveData = liveFor(r.device_id);
@@ -212,6 +218,8 @@ export default function MyTeam() {
           {canManage && <p className="mt-3 text-xs text-[#5B6474]">
             {L('El ID del dispositivo es el IMEI del GPS o el identificador L4R-… que muestra la app Location for Race. Al guardar, el dispositivo queda dado de alta en el tracker y el corredor aparece en tu seguimiento.', 'The device ID is the GPS IMEI or the L4R-… identifier shown by the Location for Race app. When saved, the device is registered in the tracker and the runner appears in your tracking.')}
           </p>}
+          </div>
+          </div>
         </>
       )}
 

@@ -22,6 +22,14 @@
       "type": "string",
       "description": "Notas adicionales sobre el corredor"
     },
+    "ftp_watts": {
+      "type": "number",
+      "description": "FTP en vatios (para IF y TSS de sus actividades)"
+    },
+    "weight_kg": {
+      "type": "number",
+      "description": "Peso en kg (para W/kg)"
+    },
     "is_active": {
       "type": "boolean",
       "description": "Si el corredor est\u00e1 activo",

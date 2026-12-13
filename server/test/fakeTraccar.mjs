@@ -15,6 +15,8 @@ export function startFakeTraccar({ port = 0 } = {}) {
   const state = {
     logins: 0, sockets: [],
     devices: [{ id: 7, uniqueId: '111', name: 'iPhone', status: 'online' }],
+    // Posiciones guardadas (para /api/positions?deviceId=&from=&to=).
+    archive: [],
     positions: [{ id: 1, deviceId: 7, latitude: 40.96, longitude: -5.66, speed: 10, course: 90, fixTime: new Date(Date.now() - 1000).toISOString(), attributes: {} }],
   };
   state.push = (positions) => {
@@ -36,6 +38,11 @@ export function startFakeTraccar({ port = 0 } = {}) {
     }
     if (!String(req.headers.cookie || '').includes('JSESSIONID=')) { res.writeHead(401); return res.end(); }
     if (req.url === '/api/devices') { res.writeHead(200, { 'Content-Type': 'application/json' }); return res.end(JSON.stringify(state.devices)); }
+    if (req.url.startsWith('/api/positions?')) {
+      const query = new URL(req.url, 'http://x').searchParams;
+      const list = state.archive.filter((p) => String(p.deviceId) === query.get('deviceId'));
+      res.writeHead(200, { 'Content-Type': 'application/json' }); return res.end(JSON.stringify(list));
+    }
     if (req.url === '/api/positions') { res.writeHead(200, { 'Content-Type': 'application/json' }); return res.end(JSON.stringify(state.positions)); }
     res.writeHead(404); res.end();
   });

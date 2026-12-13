@@ -91,6 +91,13 @@ export class TraccarLive extends EventEmitter {
     this.ready = true;
   }
 
+  // Posiciones guardadas en Traccar de un dispositivo entre dos instantes
+  // (para rellenar lo que llegó mientras este servidor estaba parado).
+  async positionsBetween(deviceId, from, to) {
+    const query = new URLSearchParams({ deviceId: String(deviceId), from: new Date(from).toISOString(), to: new Date(to).toISOString() });
+    return this.requestJson(`/api/positions?${query}`);
+  }
+
   ensureReady() {
     if (this.ready) return Promise.resolve();
     if (!this.readyPromise) {
@@ -113,6 +120,7 @@ export class TraccarLive extends EventEmitter {
   applyPositions(positions = []) {
     const changed = [];
     const late = [];
+    const accepted = [];
     for (const position of positions) {
       if (!position || position.deviceId === undefined) continue;
       const current = this.positions.get(position.deviceId);
@@ -121,9 +129,12 @@ export class TraccarLive extends EventEmitter {
       if (current && incoming === fixTimeMs(current) && current.id === position.id) continue;
       this.positions.set(position.deviceId, position);
       changed.push(position.deviceId);
+      accepted.push(position);
     }
     if (changed.length) this.emit('positions', changed);
-    const forHistory = [...late, ...changed.map((id) => this.positions.get(id))];
+    // Todas las posiciones (no solo la última de cada dispositivo del lote):
+    // el histórico de actividades necesita cada una.
+    const forHistory = [...late, ...accepted];
     if (forHistory.length) this.emit('history', forHistory);
   }
 

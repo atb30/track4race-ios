@@ -8,8 +8,9 @@ import { handleLocation4RaceFunction } from './location4race.mjs';
 import { handleRoutePlannerFunction } from './routePlanner.mjs';
 import { canManageRunners, handleTeamRunnersFunction, userCanManageDevice } from './teamRunners.mjs';
 import { TraccarLive } from './liveTraccar.mjs';
-import { ActiveRoutes, SseHub, buildLookups, filterForUser, historyRecord, mapRunner, telemetryNumber } from './liveRunners.mjs';
+import { ActiveRoutes, SseHub, allowedTeamIds, buildLookups, filterForUser, historyRecord, mapRunner, telemetryNumber } from './liveRunners.mjs';
 import { RunnerHistory } from './runnerHistory.mjs';
+import { ActivityStore, CURVE_DURATIONS, downsample, withTrainingLoad } from './activities.mjs';
 import { DEVICE_ID, SensorControl } from './sensorControl.mjs';
 import { RaceStore } from './raceMode.mjs';
 import { createRaceApi } from './raceApi.mjs';
@@ -221,6 +222,37 @@ const runnerHistory = new RunnerHistory({
   legacyRecords: () => readDbCached().db.RunnerLocation || [],
 });
 
+// Histórico de actividades por corredora (activities.mjs): todas las
+// posiciones con `session` de Location4Race, se mire o no el mapa.
+const activityStore = new ActivityStore({ dir: path.join(dataDir, 'activities') });
+function activityOwner(traccarDevice, lookups) {
+  if (!traccarDevice) return null;
+  const appDevice = lookups.deviceByImei.get(String(traccarDevice.uniqueId).trim());
+  if (!appDevice) return null;
+  const runner = lookups.runnerById.get(appDevice.runner_id);
+  return { uniqueId: traccarDevice.uniqueId, runnerId: appDevice.runner_id || null, teamId: appDevice.team_id || runner?.team_id || null };
+}
+function recordActivities(positions) {
+  const { lookups } = readDbCached();
+  for (const position of positions) {
+    const device = traccarLive.devices.get(position.deviceId);
+    activityStore.add(position, activityOwner(device, lookups));
+  }
+}
+// Al arrancar, recupera de Traccar las posiciones de las últimas horas por si
+// el servidor estuvo parado (los duplicados se descartan).
+async function backfillActivities(hours = Number(process.env.ACTIVITY_BACKFILL_HOURS || 36)) {
+  await traccarLive.ensureReady();
+  const { lookups } = readDbCached();
+  const to = Date.now();
+  const from = to - hours * 3600 * 1000;
+  for (const device of traccarLive.devices.values()) {
+    if (!activityOwner(device, lookups)) continue;
+    try { recordActivities(await traccarLive.positionsBetween(device.id, from, to)); }
+    catch (error) { console.warn(`Actividades (recuperar ${device.uniqueId}):`, error.message); }
+  }
+}
+
 function liveRunnersFor(deviceIds = null) {
   const { lookups } = readDbCached();
   const now = Date.now();
@@ -250,7 +282,10 @@ if (traccarLive.configured && process.env.NODE_ENV !== 'test') {
   traccarLive.on('positions', broadcastDevices);
   traccarLive.on('devices', broadcastDevices);
   traccarLive.on('history', recordHistory);
+  traccarLive.on('history', recordActivities);
+  activityStore.init().start();
   traccarLive.start();
+  backfillActivities().catch((error) => console.warn('Actividades:', error.message));
   runnerHistory.init().then(() => runnerHistory.start()).catch((error) => console.warn('Histórico:', error.message));
 }
 
@@ -376,6 +411,56 @@ async function functionsApi(req, res, user, name) {
     assertAdmin(user);
     const result = await registerTraccarDeviceRemote(await body(req));
     return json(res, result.status, result.body);
+  }
+  if (name === 'runnerActivities') {
+    // Histórico de actividades: admin ve todas; el resto, las de sus equipos.
+    const input = await body(req);
+    const db = readDbCached().db;
+    const teamIds = allowedTeamIds(user, db.Team || []);
+    const runner = input.runner_id ? (db.Runner || []).find((item) => item.id === input.runner_id) : null;
+    if (input.runner_id && !runner) return json(res, 404, { error: 'Corredora no encontrada' });
+    if (runner && teamIds && !teamIds.has(runner.team_id)) return json(res, 403, { error: 'No es de tu equipo' });
+    const runnersById = new Map((db.Runner || []).map((item) => [item.id, item]));
+    const visible = (entry) => !teamIds || teamIds.has(runnersById.get(entry.runner_id)?.team_id ?? entry.team_id);
+    const present = (entry) => {
+      const owner = runnersById.get(entry.runner_id);
+      return { ...withTrainingLoad(entry, owner?.ftp_watts), runner_name: owner?.name || null };
+    };
+    const action = input.action || 'list';
+    if (action === 'recompute') {
+      assertAdmin(user);
+      if (input.id) await activityStore.recompute(input.id); else await activityStore.recomputeAll();
+      return json(res, 200, { success: true });
+    }
+    if (action === 'get') {
+      let entry = activityStore.index[input.id];
+      if (!entry || !visible(entry)) return json(res, 404, { error: 'Actividad no encontrada' });
+      if (entry.pending) entry = await activityStore.recompute(entry.id);
+      const samples = await activityStore.readSamples(entry.id);
+      return json(res, 200, { activity: present(entry), ...downsample(samples) });
+    }
+    const entries = activityStore.list({ runnerId: input.runner_id || null, from: input.from || null, to: input.to || null }).filter(visible);
+    // Las que siguen recibiendo posiciones se recalculan al pedirlas.
+    for (const entry of entries) if (entry.pending) await activityStore.recompute(entry.id);
+    if (action === 'bests') {
+      const chosen = input.activity_id ? entries.filter((entry) => entry.id === input.activity_id) : entries;
+      const durations = [...new Set((Array.isArray(input.durations) && input.durations.length ? input.durations : [5, 60, 300, 1200, 3600])
+        .map(Number).filter((seconds) => Number.isFinite(seconds) && seconds >= 1 && seconds <= 6 * 3600).map(Math.round))].slice(0, 24);
+      const weight = Number(runner?.weight_kg) || null;
+      const withWkg = (list) => list.map((item) => ({ ...item, w_per_kg: weight && item.watts ? Math.round((item.watts / weight) * 100) / 100 : null }));
+      const [bests, curve] = await Promise.all([activityStore.bests(chosen, durations), input.curve === false ? null : activityStore.bests(chosen, CURVE_DURATIONS)]);
+      return json(res, 200, { bests: withWkg(bests), curve: curve && withWkg(curve), weight_kg: weight, ftp_watts: Number(runner?.ftp_watts) || null });
+    }
+    // list: actividades y totales del periodo.
+    const activities = entries.map(present);
+    const totals = activities.reduce((sum, entry) => ({
+      activities: sum.activities + 1,
+      distance_km: Math.round((sum.distance_km + (entry.distance_km || 0)) * 10) / 10,
+      moving_s: sum.moving_s + (entry.moving_s || 0),
+      elevation_gain_m: sum.elevation_gain_m + (entry.elevation_gain_m || 0),
+      work_kj: sum.work_kj + (entry.work_kj || 0),
+    }), { activities: 0, distance_km: 0, moving_s: 0, elevation_gain_m: 0, work_kj: 0 });
+    return json(res, 200, { activities, totals, runner: runner ? { id: runner.id, name: runner.name, ftp_watts: Number(runner.ftp_watts) || null, weight_kg: Number(runner.weight_kg) || null } : null });
   }
   if (name === 'teamRunners') {
     // «Mi equipo»: corredores y dispositivos de los equipos del usuario (teamRunners.mjs).

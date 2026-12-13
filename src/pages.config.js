@@ -12,6 +12,7 @@ import RoutePlanner from './pages/RoutePlanner';
 import MyTeam from './pages/MyTeam';
 import RaceOrganizer from './pages/RaceOrganizer';
 import AdminHome from './pages/AdminHome';
+import RunnerActivities from './pages/RunnerActivities';
 import __Layout from './Layout.jsx';
 
 
@@ -30,6 +31,7 @@ export const PAGES = {
     "MyTeam": MyTeam,
     "RaceOrganizer": RaceOrganizer,
     "AdminHome": AdminHome,
+    "RunnerActivities": RunnerActivities,
 }
 
 export const pagesConfig = {

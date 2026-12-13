@@ -1,7 +1,7 @@
 import React, { useCallback, useEffect, useMemo, useState } from "react";
 import { Link } from "react-router-dom";
 import { AnimatePresence } from "framer-motion";
-import { ArrowLeft, Bluetooth, Edit, Loader2, Plus, Search, Trash2, Users } from "lucide-react";
+import { ArrowLeft, Bluetooth, Edit, Loader2, Plus, Search, Trash2, TrendingUp, Users } from "lucide-react";
 import { base44 } from "@/api/base44Client";
 import { createPageUrl } from "@/utils";
 import { useLanguage } from "@/lib/LanguageContext";
@@ -177,6 +177,7 @@ export default function MyTeam() {
                         </div>
                         {isL4RDevice(r.device_id) && <div className="mt-1"><PairedSensors deviceId={r.device_id} states={pairedSensors} en={en} onOpen={canManage ? () => setSensorDialog({ deviceId: String(r.device_id).trim().toUpperCase(), title: r.name }) : undefined} /></div>}
                       </div>
+                      <Link to={`/RunnerActivities?runner=${encodeURIComponent(r.id)}`} className="rounded-lg p-2 text-[#0F3D7A] hover:bg-[#F3F5F8]" title={L('Actividades', 'Activities')} aria-label={L('Actividades', 'Activities')}><TrendingUp className="h-4 w-4" /></Link>
                       {canManage && <div className="flex shrink-0 items-center gap-1">
                         {isL4RDevice(r.device_id) && (
                           <button type="button" onClick={() => setSensorDialog({ deviceId: String(r.device_id).trim().toUpperCase(), title: r.name })} className="rounded-lg p-2 text-[#0F3D7A] hover:bg-[#F3F5F8]" title={L('Sensores Bluetooth', 'Bluetooth sensors')} aria-label={L('Sensores Bluetooth', 'Bluetooth sensors')}><Bluetooth className="h-4 w-4" /></button>

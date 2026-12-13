@@ -93,3 +93,15 @@ test('sin permiso del admin solo puede ver, no añadir ni borrar', async () => {
   assert.equal(t.registered.length, 0);
   assert.equal((await t.call(viewer, { action: 'deleteRunner', id: 'r2' })).status, 403);
 });
+
+test('el equipo guarda FTP y peso de su corredora (número o vacío)', async () => {
+  const t = setup();
+  await t.call(ana, { action: 'saveRunner', runner: { name: 'Dana', team_id: 't1', device_id: '333', ftp_watts: '245', weight_kg: 58.5 } });
+  let runner = t.db.Runner.find((r) => r.name === 'Dana');
+  assert.equal(runner.ftp_watts, 245);
+  assert.equal(runner.weight_kg, 58.5);
+  await t.call(ana, { action: 'saveRunner', runner: { id: runner.id, name: 'Dana', team_id: 't1', device_id: '333', ftp_watts: '', weight_kg: -3 } });
+  runner = t.db.Runner.find((r) => r.name === 'Dana');
+  assert.equal(runner.ftp_watts, null);
+  assert.equal(runner.weight_kg, null);
+});

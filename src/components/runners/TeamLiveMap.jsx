@@ -7,7 +7,7 @@ import VectorMapView from "@/components/navigation/VectorMapView";
 const hasPosition = (r) => Number.isFinite(Number(r.latitude)) && Number.isFinite(Number(r.longitude))
   && (Number(r.latitude) !== 0 || Number(r.longitude) !== 0);
 
-export default function TeamLiveMap({ devices, focus, en }) {
+export default function TeamLiveMap({ devices, focus, en, className = 'h-64 sm:h-80 lg:h-96' }) {
   const mapRef = useRef(null);
   const devicesRef = useRef(devices);
   const fittedRef = useRef(false);
@@ -37,7 +37,7 @@ export default function TeamLiveMap({ devices, focus, en }) {
   }, [focus]);
 
   return (
-    <div className="relative mb-4 h-64 overflow-hidden rounded-2xl border border-[#E3E7ED] bg-[#F7F8FA] sm:h-80 lg:h-96">
+    <div className={`relative mb-4 overflow-hidden rounded-2xl border border-[#E3E7ED] bg-[#F7F8FA] ${className}`}>
       <VectorMapView
         runners={devices}
         showDistanceCircles={false}

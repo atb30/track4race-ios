@@ -750,9 +750,8 @@ export default function VectorMapView({
         />
       )}
       <style>{`.t4r-vector-marker{cursor:pointer;line-height:0}.t4r-vector-map .maplibregl-ctrl-attrib{font-size:10px}
-        .t4r-pegman-over-profile,.t4r-rain-over-profile{bottom:calc(clamp(120px, 24vh, 240px) + 8px)}
-        @media (max-width:640px){.t4r-pegman-over-profile,.t4r-rain-over-profile{bottom:calc(clamp(100px, 21vh, 180px) + 8px)}}
-        @media (max-height:500px) and (orientation:landscape){.t4r-pegman-over-profile,.t4r-rain-over-profile{bottom:calc(clamp(110px, 34vh, 160px) + 6px)}}
+        .t4r-pegman-over-profile,.t4r-rain-over-profile{bottom:calc(var(--t4r-profile-h) + 8px)}
+        @media (max-height:500px) and (orientation:landscape){.t4r-pegman-over-profile,.t4r-rain-over-profile{bottom:calc(var(--t4r-profile-h) + 6px)}}
         .t4r-wind-above-rain{margin-bottom:112px}`}</style>
     </div>
   );

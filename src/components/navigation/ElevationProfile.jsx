@@ -222,6 +222,18 @@ export default function ElevationProfile({
   const [isMobile, setIsMobile] = useState(false);
 
   const chartRef = useRef(null); // This will be the main container div
+  // Alto real del gráfico (cambia según pantalla: iPhone, iPad, ordenador).
+  const [boxHeight, setBoxHeight] = useState(192);
+  useEffect(() => {
+    const el = chartRef.current;
+    if (!el || typeof ResizeObserver === 'undefined') return undefined;
+    const observer = new ResizeObserver(([entry]) => {
+      const h = Math.round(entry.contentRect.height);
+      if (h > 60) setBoxHeight(h);
+    });
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, []);
   const pinchStartDistance = useRef(null);
   const panStart = useRef(null);
 
@@ -360,13 +372,13 @@ export default function ElevationProfile({
   // así la escala vertical (lo "aplanado" del perfil) no cambia.
   const bottomPad = Math.min(verticalPadding, Math.max(2, elevationRange * 0.04));
   const yDomainMin = Math.max(0, minElevation - bottomPad);
-  const yDomainMax = maxElevation + verticalPadding * 2 + iconMargin - (minElevation - yDomainMin);
+  // Arriba solo el margen justo para los iconos: el relieve ocupa casi todo el
+  // alto del gráfico en lugar de quedarse en una línea fina abajo.
+  const yDomainMax = maxElevation + verticalPadding * 0.6 + iconMargin;
 
-  // Altura del área de dibujo del gráfico (altura total - márgenes superior/inferior)
-  // h-48 = 192px es la altura total del ResponsiveContainer
-  // Los márgenes del AreaChart son { top: 35, right: 20, left: 0, bottom: 20 }
-  // Por lo tanto, la altura real del área de trazado es 192 - (35 + 20) = 137px
-  const chartHeight = 192 - 35 - 20;
+  // Altura del área de dibujo: alto real del gráfico menos los márgenes del
+  // AreaChart { top: 35, bottom: 20 }.
+  const chartHeight = boxHeight - 35 - 20;
 
   // Handlers for zoom and pan (existing)
   const handleZoom = (factor, center) => {
@@ -530,7 +542,7 @@ export default function ElevationProfile({
       // The total height of the ResponsiveContainer is 192px (from h-48).
       // We want to pass the 'bottom' position for the popup.
       const popupX = chartData.chartX;
-      const popupYFromBottom = 192 - chartData.chartY; // 192 is the total height of the chart container
+      const popupYFromBottom = boxHeight - chartData.chartY;
 
       setClickedPointInfo({
         ...point,
@@ -655,7 +667,7 @@ export default function ElevationProfile({
       // So the actual y position from the top of the SVG is cy + 35.
       // The popup needs 'bottom' position relative to the chartRef div.
       const popupX = cx;
-      const popupYFromBottom = 192 - (cy + 35); // 192 total height, 35 top margin
+      const popupYFromBottom = boxHeight - (cy + 35);
 
       setClickedPointInfo({
         distance: runner.distanceOnTrack / 1000,

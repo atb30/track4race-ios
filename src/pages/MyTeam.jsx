@@ -1,7 +1,7 @@
 import React, { useCallback, useEffect, useMemo, useState } from "react";
 import { Link } from "react-router-dom";
 import { AnimatePresence } from "framer-motion";
-import { ArrowLeft, Bluetooth, Edit, Loader2, Plus, Search, Trash2, TrendingUp, Users } from "lucide-react";
+import { ArrowLeft, Bluetooth, Edit, Loader2, MapPin, Plus, Search, Trash2, TrendingUp, Users } from "lucide-react";
 import { base44 } from "@/api/base44Client";
 import { createPageUrl } from "@/utils";
 import { useLanguage } from "@/lib/LanguageContext";
@@ -11,6 +11,7 @@ import RunnerForm from "@/components/runners/RunnerForm";
 import SensorManagerDialog from "@/components/gps/SensorManagerDialog";
 import PairedSensors, { isL4RDevice, usePairedSensors } from "@/components/gps/PairedSensors";
 import LogoutButton from "@/components/common/LogoutButton";
+import TeamLiveMap from "@/components/runners/TeamLiveMap";
 
 // «Mi equipo»: un usuario no administrador gestiona los corredores de los
 // equipos a los que está asociado. Al guardar un corredor, su dispositivo se
@@ -35,6 +36,7 @@ export default function MyTeam() {
   const [sensorDialog, setSensorDialog] = useState(null);
   const [sensorRefresh, setSensorRefresh] = useState(0);
   const [deletingId, setDeletingId] = useState(null);
+  const [mapFocus, setMapFocus] = useState(null); // { device } para centrar el mapa
 
   const load = useCallback(async () => {
     try { setData(await invoke({ action: 'list' })); setLoadError(null); }
@@ -58,7 +60,18 @@ export default function MyTeam() {
   const visible = useMemo(() => runners
     .filter((r) => teamFilter === 'all' || r.team_id === teamFilter)
     .filter((r) => !q || `${r.name || ''} ${r.device_id || ''} ${r.phone_number || ''}`.toLowerCase().includes(q))
-    .sort((a, b) => String(a.name || '').localeCompare(String(b.name || ''), 'es')), [runners, teamFilter, q]);
+    // Primero las que están en línea; dentro de cada grupo, por nombre.
+    .map((r) => ({ r, online: Boolean(live.find((d) => sameId(d.device_imei, r.device_id))?.is_online) }))
+    .sort((a, b) => (Number(b.online) - Number(a.online)) || String(a.r.name || '').localeCompare(String(b.r.name || ''), 'es'))
+    .map(({ r }) => r), [runners, teamFilter, q, live]);
+  // Dispositivos en vivo de los corredores que se ven en la lista (para el mapa).
+  const mapDevices = useMemo(() => visible
+    .map((r) => {
+      const d = live.find((x) => sameId(x.device_imei, r.device_id));
+      return d ? { ...d, device_name: r.name || d.device_name, color: d.color || teams.find((t) => t.id === r.team_id)?.color } : null;
+    })
+    .filter(Boolean), [visible, live, teams]);
+  const hasPosition = (d) => d && Number.isFinite(Number(d.latitude)) && Number.isFinite(Number(d.longitude)) && (Number(d.latitude) !== 0 || Number(d.longitude) !== 0);
 
   const save = async (form) => {
     setFormError(null);
@@ -126,6 +139,8 @@ export default function MyTeam() {
             </p>
           )}
 
+          {runners.length > 0 && <TeamLiveMap devices={mapDevices} focus={mapFocus} en={en} />}
+
           {notice && (
             <div className={`mb-4 flex items-start justify-between gap-3 rounded-xl border p-3 text-sm ${notice.tone === 'ok' ? 'border-emerald-200 bg-emerald-50 text-emerald-900' : 'border-amber-200 bg-amber-50 text-amber-900'}`}>
               <span>{notice.text}</span>
@@ -177,6 +192,7 @@ export default function MyTeam() {
                         </div>
                         {isL4RDevice(r.device_id) && <div className="mt-1"><PairedSensors deviceId={r.device_id} states={pairedSensors} en={en} onOpen={canManage ? () => setSensorDialog({ deviceId: String(r.device_id).trim().toUpperCase(), title: r.name }) : undefined} /></div>}
                       </div>
+                      {hasPosition(liveData) && <button type="button" onClick={() => { setMapFocus({ device: mapDevices.find((d) => sameId(d.device_imei, r.device_id)) || liveData }); window.scrollTo({ top: 0, behavior: 'smooth' }); }} className="rounded-lg p-2 text-[#0F3D7A] hover:bg-[#F3F5F8]" title={L('Ver en el mapa', 'Show on map')} aria-label={L('Ver en el mapa', 'Show on map')}><MapPin className="h-4 w-4" /></button>}
                       <Link to={`/RunnerActivities?runner=${encodeURIComponent(r.id)}`} className="rounded-lg p-2 text-[#0F3D7A] hover:bg-[#F3F5F8]" title={L('Actividades', 'Activities')} aria-label={L('Actividades', 'Activities')}><TrendingUp className="h-4 w-4" /></Link>
                       {canManage && <div className="flex shrink-0 items-center gap-1">
                         {isL4RDevice(r.device_id) && (

@@ -17,7 +17,9 @@ export default function RunnerForm({ runner, teams, onSave, onCancel, defaultTea
     team_id: defaultTeamId,
     phone_number: "",
     notes: "",
-    is_active: true
+    is_active: true,
+    ftp_watts: "",
+    weight_kg: ""
   });
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [errors, setErrors] = useState({});
@@ -30,7 +32,9 @@ export default function RunnerForm({ runner, teams, onSave, onCancel, defaultTea
         team_id: runner.team_id || "",
         phone_number: runner.phone_number || "",
         notes: runner.notes || "",
-        is_active: runner.is_active ?? true
+        is_active: runner.is_active ?? true,
+        ftp_watts: runner.ftp_watts ?? "",
+        weight_kg: runner.weight_kg ?? ""
       });
     }
   }, [runner]);
@@ -63,7 +67,9 @@ export default function RunnerForm({ runner, teams, onSave, onCancel, defaultTea
 
     setIsSubmitting(true);
     try {
-      await onSave(formData);
+      // FTP y peso: número o vacío (para IF, TSS y W/kg del histórico).
+      const toNumber = (value) => { const n = Number(String(value).replace(',', '.')); return String(value).trim() && Number.isFinite(n) && n > 0 ? n : null; };
+      await onSave({ ...formData, ftp_watts: toNumber(formData.ftp_watts), weight_kg: toNumber(formData.weight_kg) });
     } catch (error) {
       console.error("Error saving runner:", error);
     } finally {
@@ -161,6 +167,20 @@ export default function RunnerForm({ runner, teams, onSave, onCancel, defaultTea
                   </SelectContent>
                 </Select>
                 {errors.team_id && <p className="text-red-500 text-xs mt-1">{errors.team_id}</p>}
+              </div>
+
+              <div className="grid grid-cols-2 gap-3">
+                <div>
+                  <Label htmlFor="ftp_watts" className="text-slate-600">FTP (W)</Label>
+                  <Input id="ftp_watts" type="number" inputMode="numeric" min="1" value={formData.ftp_watts}
+                    onChange={(e) => handleInputChange("ftp_watts", e.target.value)} className="border-slate-300" placeholder={en ? 'E.g. 245' : 'Ej: 245'} />
+                </div>
+                <div>
+                  <Label htmlFor="weight_kg" className="text-slate-600">{en ? 'Weight (kg)' : 'Peso (kg)'}</Label>
+                  <Input id="weight_kg" type="number" inputMode="decimal" min="1" step="0.1" value={formData.weight_kg}
+                    onChange={(e) => handleInputChange("weight_kg", e.target.value)} className="border-slate-300" placeholder={en ? 'E.g. 58' : 'Ej: 58'} />
+                </div>
+                <p className="col-span-2 -mt-1 text-xs text-slate-500">{en ? 'Used for IF, TSS and W/kg in the activity history.' : 'Para el IF, el TSS y los W/kg del histórico de actividades.'}</p>
               </div>
 
               <div>

@@ -1,11 +1,12 @@
 import React, { useState, useEffect } from "react";
+import { useNavigate } from "react-router-dom";
 import { Runner, Team, User, GpsDevice } from "@/entities/all"; import { base44 } from "@/api/base44Client";
 import { getTraccarData } from "@/functions/getTraccarData";
 import { useLiveRunners } from "@/lib/useLiveRunners";
 import { registerTraccarDevice } from "@/functions/registerTraccarDevice";
 import { Button } from "@/components/ui/button";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import { Users, Plus, Edit, Trash2, UserCheck, Smartphone, FileText, RefreshCw, Search, ChevronRight, Bluetooth } from "lucide-react";
+import { Users, Plus, Edit, Trash2, UserCheck, Smartphone, FileText, RefreshCw, Search, ChevronRight, Bluetooth, TrendingUp } from "lucide-react";
 import { AnimatePresence } from "framer-motion";
 import { createPageUrl } from "@/utils";
 import { Badge } from "@/components/ui/badge";
@@ -23,6 +24,7 @@ import { useLanguage } from "../lib/LanguageContext";
 export default function RunnerManagement() {
   const { language } = useLanguage();
   const en = language === 'en';
+  const navigate = useNavigate();
   const [runners, setRunners] = useState([]);
   const [teams, setTeams] = useState([]);
   const [gpsDevices, setGpsDevices] = useState([]);
@@ -218,7 +220,7 @@ export default function RunnerManagement() {
                     <TableCell>{team && <span className="inline-flex items-center gap-1.5 text-sm"><span className="h-2.5 w-2.5 rounded-sm" style={{ backgroundColor: team.color }} />{team.name}</span>}</TableCell>
                       <TableCell><span className={`inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-xs font-semibold ${r.is_active ? 'bg-[#E7F6EC] text-[#15803D]' : 'bg-[#F3F5F8] text-[#5B6474]'}`}>● {r.is_active ? (en ? 'Active' : 'Activo') : (en ? 'Inactive' : 'Inactivo')}</span></TableCell>
                     <TableCell><PairedSensors deviceId={r.device_id} states={pairedSensors} en={en} onOpen={() => openSensors(r.device_id, r.name)} /></TableCell>
-                    <TableCell className="whitespace-nowrap">{sensorButton(r.device_id, r.name)}<Button variant="ghost" size="icon" onClick={() => { setEditingRunner(r); setShowRunnerForm(true); }}><Edit className="w-4"/></Button><Button variant="ghost" size="icon" onClick={() => handleDelete(Runner, r.id, en ? 'Delete runner?' : 'Eliminar corredor?')}><Trash2 className="w-4"/></Button></TableCell>
+                    <TableCell className="whitespace-nowrap"><Button variant="ghost" size="icon" title={en ? 'Activities' : 'Actividades'} aria-label={en ? 'Activities' : 'Actividades'} onClick={() => navigate(`${createPageUrl('RunnerActivities')}?runner=${encodeURIComponent(r.id)}`)}><TrendingUp className="w-4 text-[#0F3D7A]"/></Button>{sensorButton(r.device_id, r.name)}<Button variant="ghost" size="icon" onClick={() => { setEditingRunner(r); setShowRunnerForm(true); }}><Edit className="w-4"/></Button><Button variant="ghost" size="icon" onClick={() => handleDelete(Runner, r.id, en ? 'Delete runner?' : 'Eliminar corredor?')}><Trash2 className="w-4"/></Button></TableCell>
                 </TableRow>);})}</TableBody>
              </Table></div>
           </Card>

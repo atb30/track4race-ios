@@ -5,7 +5,9 @@
 // (GpsDevice), igual que hace el administrador en Corredores y equipos.
 import crypto from 'node:crypto';
 
-const RUNNER_FIELDS = ['name', 'team_id', 'device_id', 'phone_number', 'notes', 'is_active'];
+const RUNNER_FIELDS = ['name', 'team_id', 'device_id', 'phone_number', 'notes', 'is_active', 'ftp_watts', 'weight_kg'];
+// FTP (W) y peso (kg): número positivo o vacío.
+const positiveOrNull = (value) => { const number = Number(value); return value === '' || value === null || value === undefined || !Number.isFinite(number) || number <= 0 ? null : number; };
 const sameId = (a, b) => String(a || '').trim().toUpperCase() === String(b || '').trim().toUpperCase();
 
 export function teamsForUser(db, user) {
@@ -65,6 +67,8 @@ export async function handleTeamRunnersFunction({ name, input = {}, user, readDb
     data.name = String(data.name || '').trim();
     data.device_id = String(data.device_id || '').trim();
     data.is_active = data.is_active !== false;
+    if ('ftp_watts' in data) data.ftp_watts = positiveOrNull(data.ftp_watts);
+    if ('weight_kg' in data) data.weight_kg = positiveOrNull(data.weight_kg);
     if (!data.name) return fail(400, 'El nombre es obligatorio');
     if (!data.device_id) return fail(400, 'El ID del dispositivo es obligatorio');
     if (!teamIds.has(data.team_id)) return fail(403, 'Ese equipo no es tuyo');

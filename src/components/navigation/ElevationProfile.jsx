@@ -364,7 +364,11 @@ export default function ElevationProfile({
     }
   };
 
-  const verticalPadding = calculateAdaptivePadding(elevationRange);
+  // Escala ajustada al desnivel real: el relieve ocupa todo el alto del
+  // gráfico y las subidas se notan también en rutas poco montañosas. Solo un
+  // margen pequeño (mínimo 8 m) para que la línea no toque el borde.
+  // (calculateAdaptivePadding se mantiene por si se quiere volver al perfil plano.)
+  const verticalPadding = Math.max(8, elevationRange * 0.12);
   const iconMargin = 30; // Espacio extra para los iconos de POIs
 
   // El perfil se apoya abajo: nada de franja vacía ni cotas por debajo del
@@ -374,7 +378,7 @@ export default function ElevationProfile({
   const yDomainMin = Math.max(0, minElevation - bottomPad);
   // Arriba solo el margen justo para los iconos: el relieve ocupa casi todo el
   // alto del gráfico en lugar de quedarse en una línea fina abajo.
-  const yDomainMax = maxElevation + verticalPadding * 0.6 + iconMargin;
+  const yDomainMax = maxElevation + verticalPadding + iconMargin * Math.max(0.3, Math.min(1, elevationRange / 300));
 
   // Altura del área de dibujo: alto real del gráfico menos los márgenes del
   // AreaChart { top: 35, bottom: 20 }.

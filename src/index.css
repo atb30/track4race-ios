@@ -85,8 +85,8 @@ body {
 
 /* Alto del perfil de altimetría (lo usan también Street View, el muñequito y
    la lluvia para colocarse justo encima). */
-:root { --t4r-profile-h: clamp(150px, 30vh, 320px); }
-@media (max-width: 640px) { :root { --t4r-profile-h: clamp(110px, 23vh, 200px); } }
+:root { --t4r-profile-h: clamp(180px, 36vh, 400px); }
+@media (max-width: 640px) { :root { --t4r-profile-h: clamp(130px, 27vh, 240px); } }
 @media (max-height: 500px) and (orientation: landscape) { :root { --t4r-profile-h: clamp(110px, 34vh, 160px); } }
 
 .navigation-elevation-profile {

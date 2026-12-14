@@ -163,6 +163,10 @@ class Shooter:
 
         def navigation():
             self.goto(page, '/Navigation', 12)
+            try:
+                self.click(page, r'Recon')  # instrucciones paso a paso
+            except Exception:
+                pass
             for i in range(10):  # rodando hacia Las Bizarricas
                 ctx.set_geolocation(point_at(2.35 + i * 0.012)); time.sleep(1)
             self.shot(page, '05-navegacion-mensaje-urgente-ipad', 1)
@@ -226,6 +230,10 @@ class Shooter:
                 pass
             try:
                 self.click(page, r'^(Entendido|Got it|OK)$')
+            except Exception:
+                pass
+            try:
+                self.click(page, r'Recon')
             except Exception:
                 pass
             for i in range(8):

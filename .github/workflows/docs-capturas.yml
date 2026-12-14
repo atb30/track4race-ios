@@ -6,6 +6,10 @@ on:
         description: 'Solo compilar la web (sin capturas)'
         type: boolean
         default: false
+      only:
+        description: 'Solo estas capturas (nombres separados por comas)'
+        type: string
+        default: ''
 permissions:
   contents: write
 jobs:
@@ -41,9 +45,11 @@ jobs:
         run: for i in $(seq 1 120); do curl -sf http://localhost:8002/status >/dev/null && break; sleep 10; done
       - name: Capturas
         if: ${{ !inputs.solo_web }}
+        env:
+          ONLY: ${{ inputs.only }}
         run: python3 scripts/docs/capture.py capturas
       - name: Publicar capturas (rama docs-capturas)
         if: ${{ always() && !inputs.solo_web }}
         run: |
           test -d capturas || exit 0
-          cd capturas && git init -q -b docs-capturas && git add -A && git -c user.name=ci -c user.email=ci@track4race commit -qm "capturas" && git push -qf "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git" docs-capturas
+          cd capturas && git init -q -b docs-capturas-2 && git add -A && git -c user.name=ci -c user.email=ci@track4race commit -qm "capturas" && git push -qf "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git" docs-capturas-2

@@ -700,7 +700,7 @@ const server = http.createServer(async (req, res) => {
     const user = auth.user;
     const guestFn = !user && req.method === 'POST' && url.pathname.match(/^\/api\/functions\/([^/]+)$/);
     if (guestFn && GUEST_FUNCTIONS.has(guestFn[1]) && raceApi.guestFromToken(bearer(req))) {
-      return functionsApi(req, res, { id: null, email: null, role: 'race_guest' }, guestFn[1]);
+      return await functionsApi(req, res, { id: null, email: null, role: 'race_guest' }, guestFn[1]);
     }
     if (url.pathname.startsWith('/api/') && !user) {
       return auth.reason === 'replaced'
@@ -709,9 +709,9 @@ const server = http.createServer(async (req, res) => {
     }
     if (req.method === 'GET' && url.pathname === '/api/auth/me') { const account = readDb().User.find((u) => u.id === user.id); return account ? json(res, 200, publicUser(account)) : json(res, 401, { error: 'Sesión no válida' }); }
     const entity = url.pathname.match(/^\/api\/entities\/([^/]+)\/([^/]+)$/);
-    if (req.method === 'POST' && entity) return entityApi(req, res, user, ...entity.slice(1));
+    if (req.method === 'POST' && entity) return await entityApi(req, res, user, ...entity.slice(1));
     const fn = url.pathname.match(/^\/api\/functions\/([^/]+)$/);
-    if (req.method === 'POST' && fn) return functionsApi(req, res, user, fn[1]);
+    if (req.method === 'POST' && fn) return await functionsApi(req, res, user, fn[1]);
     const file = path.join(root, 'dist', url.pathname === '/' ? 'index.html' : url.pathname);
     if (fs.existsSync(file) && fs.statSync(file).isFile()) return sendFile(res, file);
     if (fs.existsSync(path.join(root, 'dist', 'index.html'))) return sendFile(res, path.join(root, 'dist', 'index.html'));

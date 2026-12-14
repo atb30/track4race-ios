@@ -2411,12 +2411,13 @@ export default function Navigation() {
                 <span className="font-medium truncate text-sm sm:text-base text-slate-700">
                   {activeTrack?.name || t.noRoute}
                 </span>
-                {activeTrack?.race_id && <span className="hidden shrink-0 items-center gap-1 rounded-full bg-[#FFF1D6] px-2 py-0.5 text-[11px] font-bold text-[#8A4B00] md:inline-flex"><Flag className="h-3 w-3" />{activeTrack.race_name || (language === 'en' ? 'Race' : 'Carrera')}</span>}
+                {/* La etiqueta de la carrera cede antes que el nombre de la ruta y nunca se monta sobre la distancia. */}
+                {activeTrack?.race_id && <span className="hidden min-w-0 max-w-[14rem] items-center gap-1 rounded-full bg-[#FFF1D6] px-2 py-0.5 text-[11px] font-bold text-[#8A4B00] xl:inline-flex" title={activeTrack.race_name || ''}><Flag className="h-3 w-3 shrink-0" /><span className="truncate">{activeTrack.race_name || (language === 'en' ? 'Race' : 'Carrera')}</span></span>}
               </div>
               )}
 
               {activeTrack && (
-                <div className="hidden sm:flex items-center gap-4 text-sm text-slate-500">
+                <div className="hidden shrink-0 sm:flex items-center gap-4 text-sm text-slate-500">
                   <div className="flex items-center gap-1">
                     <MapPin className="w-4 h-4" />
                     <span>{(activeTrack.total_distance)?.toFixed(1)}km</span>

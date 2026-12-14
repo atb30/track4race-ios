@@ -42,3 +42,4 @@ Claude outputs/
 data/*
 !data/valhalla/
 !data/valhalla/README.md
+__pycache__/

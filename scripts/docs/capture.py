@@ -298,9 +298,38 @@ class Shooter:
         ctx.close()
 
 
+SENSOR_SETS = [
+    [('HRM-Pro:123456', ['heart'], -48), ('ASSIOMA21345U', ['power', 'cadence'], -55)],
+    [('Polar H10 8F2A1C', ['heart'], -52), ('Favero Assioma DUO 7731', ['power', 'cadence'], -58)],
+    [('HRM-Dual 44A1', ['heart'], -50), ('Rally 210 0912', ['power', 'cadence'], -61)],
+    [('TICKR 5B2F', ['heart'], -57), ('Magene P505 2210', ['power', 'cadence'], -63)],
+]
+
+
+def report_sensors(api, stop):
+    # Los dispositivos de la demo informan de sus sensores como lo hace la app real.
+    import threading
+    devices = re.findall(r"device: '([^']+)'", open(os.path.join(ROOT, 'scripts', 'docs', 'demoData.mjs')).read())
+    while not stop.is_set():
+        for i, device in enumerate(devices):
+            sensors = SENSOR_SETS[i % len(SENSOR_SETS)]
+            items = [{'id': f'6A1B2C3D-0000-4000-8000-{i:06d}{k:06d}', 'name': n, 'kinds': kinds, 'connected': True, 'rssi': rssi} for k, (n, kinds, rssi) in enumerate(sensors)]
+            nearby = items + [{'id': f'6A1B2C3D-0000-4000-8000-{i:06d}000099', 'name': 'Magene S3+', 'kinds': ['cadence'], 'connected': False, 'rssi': -80}]
+            try:
+                post(api, '/api/l4r/sensors', {'device': device, 'bluetooth': 'poweredOn', 'tracking': True, 'scanning': False, 'appVersion': '1.5', 'platform': 'ios',
+                                               'paired': items, 'discovered': nearby, 'telemetry': {'heartRate': 158, 'power': 250, 'cadence': 88}})
+            except Exception:
+                pass
+        stop.wait(3)
+
+
 def main():
+    import threading
     os.makedirs(OUT, exist_ok=True)
     api, seed, procs = start_stack()
+    stop = threading.Event()
+    threading.Thread(target=report_sensors, args=(api, stop), daemon=True).start()
+    time.sleep(4)
     try:
         with sync_playwright() as p:
             browser = p.chromium.launch(**({'executable_path': os.environ['CHROME_PATH']} if os.environ.get('CHROME_PATH') else {}), args=['--use-gl=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'])

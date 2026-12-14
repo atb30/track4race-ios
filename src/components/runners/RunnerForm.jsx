@@ -19,7 +19,9 @@ export default function RunnerForm({ runner, teams, onSave, onCancel, defaultTea
     notes: "",
     is_active: true,
     ftp_watts: "",
-    weight_kg: ""
+    weight_kg: "",
+    member_type: "rider",
+    staff_role: ""
   });
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [errors, setErrors] = useState({});
@@ -34,7 +36,9 @@ export default function RunnerForm({ runner, teams, onSave, onCancel, defaultTea
         notes: runner.notes || "",
         is_active: runner.is_active ?? true,
         ftp_watts: runner.ftp_watts ?? "",
-        weight_kg: runner.weight_kg ?? ""
+        weight_kg: runner.weight_kg ?? "",
+        member_type: runner.member_type === 'staff' ? 'staff' : 'rider',
+        staff_role: runner.staff_role || ""
       });
     }
   }, [runner]);
@@ -69,7 +73,8 @@ export default function RunnerForm({ runner, teams, onSave, onCancel, defaultTea
     try {
       // FTP y peso: número o vacío (para IF, TSS y W/kg del histórico).
       const toNumber = (value) => { const n = Number(String(value).replace(',', '.')); return String(value).trim() && Number.isFinite(n) && n > 0 ? n : null; };
-      await onSave({ ...formData, ftp_watts: toNumber(formData.ftp_watts), weight_kg: toNumber(formData.weight_kg) });
+      const staff = formData.member_type === 'staff';
+      await onSave({ ...formData, staff_role: staff ? formData.staff_role.trim() : '', ftp_watts: staff ? null : toNumber(formData.ftp_watts), weight_kg: staff ? null : toNumber(formData.weight_kg) });
     } catch (error) {
       console.error("Error saving runner:", error);
     } finally {
@@ -102,7 +107,9 @@ export default function RunnerForm({ runner, teams, onSave, onCancel, defaultTea
           <CardHeader className="flex flex-row items-center justify-between border-b border-slate-200">
             <CardTitle className="flex items-center gap-2 text-slate-800">
               <UserCheck className="w-5 h-5 text-[#0F3D7A]" />
-              {runner ? (en ? "Edit Runner" : "Editar Corredor") : (en ? "New Runner" : "Nuevo Corredor")}
+              {formData.member_type === 'staff'
+                ? (runner ? (en ? "Edit staff member" : "Editar miembro del staff") : (en ? "New staff member" : "Nuevo miembro del staff"))
+                : (runner ? (en ? "Edit Runner" : "Editar Corredor") : (en ? "New Runner" : "Nuevo Corredor"))}
             </CardTitle>
             <Button variant="ghost" size="icon" onClick={onCancel} className="text-slate-500 hover:text-slate-800">
               <X className="w-4 h-4" />
@@ -110,9 +117,24 @@ export default function RunnerForm({ runner, teams, onSave, onCancel, defaultTea
           </CardHeader>
           <form onSubmit={handleSubmit}>
             <CardContent className="p-6 space-y-4">
+              {/* Tipo de miembro: corredora o staff (auxiliar, mecánico, coche…). El staff
+                  lleva Location4Race y se le pueden mandar mensajes desde la navegación. */}
+              <div>
+                <Label className="text-slate-600">{en ? 'Type' : 'Tipo'}</Label>
+                <div className="mt-1 grid grid-cols-2 gap-2" role="radiogroup">
+                  {[['rider', en ? 'Runner' : 'Corredor/a'], ['staff', 'Staff']].map(([value, label]) => (
+                    <button key={value} type="button" role="radio" aria-checked={formData.member_type === value}
+                      onClick={() => handleInputChange("member_type", value)}
+                      className={`rounded-xl border px-3 py-2 text-sm font-semibold ${formData.member_type === value ? 'border-[#0F3D7A] bg-[#0F3D7A]/10 text-[#0F3D7A]' : 'border-slate-300 text-slate-600'}`}>
+                      {label}
+                    </button>
+                  ))}
+                </div>
+                {formData.member_type === 'staff' && <p className="mt-1 text-xs text-slate-500">{en ? 'Staff carry Location4Race and you can message them from navigation.' : 'El staff lleva Location4Race y puedes enviarle mensajes desde la navegación.'}</p>}
+              </div>
               <div>
                 <Label htmlFor="name" className="text-slate-600">
-                  {en ? 'Runner Name' : 'Nombre del Corredor'} *
+                  {formData.member_type === 'staff' ? (en ? 'Name' : 'Nombre') : (en ? 'Runner Name' : 'Nombre del Corredor')} *
                 </Label>
                 <Input
                   id="name"
@@ -169,6 +191,14 @@ export default function RunnerForm({ runner, teams, onSave, onCancel, defaultTea
                 {errors.team_id && <p className="text-red-500 text-xs mt-1">{errors.team_id}</p>}
               </div>
 
+              {formData.member_type === 'staff' ? (
+              <div>
+                <Label htmlFor="staff_role" className="text-slate-600">{en ? 'Role' : 'Función'}</Label>
+                <Input id="staff_role" value={formData.staff_role} maxLength={40}
+                  onChange={(e) => handleInputChange("staff_role", e.target.value)} className="border-slate-300"
+                  placeholder={en ? 'E.g. Mechanic, Soigneur, Car 2' : 'Ej: Mecánico, Auxiliar, Coche 2'} />
+              </div>
+              ) : (
               <div className="grid grid-cols-2 gap-3">
                 <div>
                   <Label htmlFor="ftp_watts" className="text-slate-600">FTP (W)</Label>
@@ -182,6 +212,7 @@ export default function RunnerForm({ runner, teams, onSave, onCancel, defaultTea
                 </div>
                 <p className="col-span-2 -mt-1 text-xs text-slate-500">{en ? 'Used for IF, TSS and W/kg in the activity history.' : 'Para el IF, el TSS y los W/kg del histórico de actividades.'}</p>
               </div>
+              )}
 
               <div>
                 <Label htmlFor="phone_number" className="text-slate-600">

@@ -35,6 +35,7 @@ export function mapRunner(traccarDevice, position, lookups, now = Date.now()) {
   const attributes = position.attributes || {};
   return {
     id: appDevice.id, user_name: runner?.name, device_name: traccarDevice.name,
+    runner_id: runner?.id || null, member_type: runner?.member_type === 'staff' ? 'staff' : 'rider', staff_role: runner?.staff_role || '',
     latitude: position.latitude, longitude: position.longitude,
     speed: Number(position.speed || 0) * 1.852, elevation: position.altitude,
     bearing: Number.isFinite(Number(position.course)) ? Number(position.course) : null,

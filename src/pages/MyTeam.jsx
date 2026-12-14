@@ -186,7 +186,7 @@ export default function MyTeam() {
                       </span>
                       <div className="min-w-0 flex-1">
                         <div className="flex flex-wrap items-center gap-2">
-                          <span className="font-semibold text-[#111827]">{r.name}</span>
+                          <span className="font-semibold text-[#111827]">{r.name}</span>{r.member_type === 'staff' && <span className="rounded-full bg-[#FDECEC] px-2 py-0.5 text-[10px] font-bold uppercase tracking-wide text-[#B42318]">Staff{r.staff_role ? ` · ${r.staff_role}` : ''}</span>}
                           {r.is_active === false && <span className="rounded-full bg-[#F3F5F8] px-2 py-0.5 text-[11px] font-semibold text-[#5B6474]">{L('Inactivo', 'Inactive')}</span>}
                           {liveData && <span className={`rounded-full px-2 py-0.5 text-[11px] font-semibold ${liveData.is_online ? 'bg-[#E7F6EC] text-[#15803D]' : 'bg-[#FDECEC] text-[#B42318]'}`}>● {liveData.is_online ? L('En línea', 'Online') : 'Offline'}</span>}
                           {Number.isFinite(battery) && liveData?.battery_level !== null && <span className="text-xs tabular-nums text-[#5B6474]">🔋 {Math.round(battery)} %</span>}

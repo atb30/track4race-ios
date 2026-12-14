@@ -21,6 +21,7 @@ import MapView from "../components/navigation/MapView";
 import VectorMapView from "../components/navigation/VectorMapView";
 import DraggablePanel from "../components/navigation/DraggablePanel";
 import RunnerFloatingCard from "../components/navigation/RunnerFloatingCard";
+import StaffChatCard, { fetchStaffSummary, staffRaceKey, staffTone } from "../components/navigation/StaffChatCard";
 import ElevationProfile from "../components/navigation/ElevationProfile";
 import ElevationSegmentViewer from "../components/navigation/ElevationSegmentViewer";
 import WeatherPanel from "../components/navigation/WeatherPanel";
@@ -608,6 +609,11 @@ export default function Navigation() {
   const [openRunnerCards, setOpenRunnerCards] = useState([]);
   const openRunnerCard = useCallback((id) => setOpenRunnerCards((ids) => (ids.includes(id) ? ids : [...ids, id])), []);
   const closeRunnerCard = useCallback((id) => setOpenRunnerCards((ids) => ids.filter((x) => x !== id)), []);
+  // Ventanas de mensajes con el staff abiertas (ids) y resumen de sus conversaciones.
+  const [openStaffCards, setOpenStaffCards] = useState([]);
+  const openStaffCard = useCallback((id) => setOpenStaffCards((ids) => (ids.includes(id) ? ids : [...ids, id])), []);
+  const closeStaffCard = useCallback((id) => setOpenStaffCards((ids) => ids.filter((x) => x !== id)), []);
+  const [staffSummary, setStaffSummary] = useState({});
   // Reparto del alto del panel lateral entre corredores y POIs (0,15–0,85).
   const [listsSplit, setListsSplit] = useState(() => {
     try { const v = Number(localStorage.getItem('track4race:lists-split')); return v >= 0.15 && v <= 0.85 ? v : 0.5; } catch { return 0.5; }
@@ -2094,6 +2100,36 @@ export default function Navigation() {
     }
   }, [runners, activeTrack]);
 
+  // Staff (auxiliares, mecánicos, coches): aparte de las corredoras y aunque no
+  // vayan por el recorrido.
+  const ridersOnTrack = useMemo(() => runnersOnTrack.filter((r) => r.member_type !== 'staff'), [runnersOnTrack]);
+  const staffMembers = useMemo(() => {
+    const onTrack = new Map(runnersOnTrack.map((r) => [r.id, r]));
+    return runners.filter((r) => r.member_type === 'staff').map((r) => onTrack.get(r.id) || r)
+      .sort((a, b) => String(a.user_name || a.device_name).localeCompare(String(b.user_name || b.device_name)));
+  }, [runners, runnersOnTrack]);
+  const staffRaceKeyValue = staffRaceKey(activeTrack);
+  const staffDeviceKey = staffMembers.map((m) => String(m.device_imei || '').toUpperCase()).sort().join(',');
+  const staffUnreadRef = useRef(0);
+  useEffect(() => {
+    if (!staffDeviceKey) { setStaffSummary({}); return undefined; }
+    let cancelled = false;
+    const load = async () => {
+      try {
+        const data = await fetchStaffSummary(staffDeviceKey.split(','));
+        if (cancelled) return;
+        const summary = data.summary || {};
+        const unread = Object.values(summary).reduce((n, s) => n + (s.unread || 0), 0);
+        if (unread > staffUnreadRef.current) staffTone();
+        staffUnreadRef.current = unread;
+        setStaffSummary(summary);
+      } catch { /* sin cobertura: se queda lo último */ }
+    };
+    load();
+    const timer = window.setInterval(load, 5000);
+    return () => { cancelled = true; window.clearInterval(timer); };
+  }, [staffDeviceKey]);
+
 
 
   // Al cambiar de ruta, pedir el tiempo de la nueva zona sin esperar.
@@ -2931,7 +2967,13 @@ export default function Navigation() {
           {/* Fichas flotantes de corredores (se cierran con la X y vuelven a la lista). */}
           {openRunnerCards.map((id, index) => {
             const runner = runnersOnTrack.find((r) => r.id === id) || runners.find((r) => r.id === id);
+            if (runner?.member_type === 'staff') return null;
             return runner ? <RunnerFloatingCard key={`card-${id}`} runner={runner} index={index} language={language} onClose={() => closeRunnerCard(id)} /> : null;
+          })}
+          {/* Ventanas de mensajes con el staff */}
+          {openStaffCards.map((id, index) => {
+            const member = staffMembers.find((m) => m.id === id);
+            return member ? <StaffChatCard key={`staff-card-${id}`} member={member} raceKey={staffRaceKeyValue} index={index} language={language} onClose={() => closeStaffCard(id)} /> : null;
           })}
 
           {/* Elevation Profile - RESPONSIVE HEIGHT */}
@@ -3015,7 +3057,8 @@ export default function Navigation() {
                   >
                   <ChevronRight className={`w-3 h-3 sm:w-4 sm:h-4 transition-transform ${runnersCollapsed ? '' : 'rotate-90'}`}/>
                   {language === 'en' ? 'Runners on Route' : 'Corredores en Ruta'}
-                  {runnersCollapsed && runnersOnTrack.length > 0 && <span className="rounded-full bg-[#E3ECF8] px-1.5 py-0.5 text-[10px] normal-case tracking-normal text-[#0F3D7A]">{runnersOnTrack.length}</span>}
+                  {runnersCollapsed && ridersOnTrack.length + staffMembers.length > 0 && <span className="rounded-full bg-[#E3ECF8] px-1.5 py-0.5 text-[10px] normal-case tracking-normal text-[#0F3D7A]">{ridersOnTrack.length + staffMembers.length}</span>}
+                  {runnersCollapsed && Object.values(staffSummary).some((x) => x.unread) && <span className="rounded-full bg-[#B42318] px-1.5 py-0.5 text-[10px] normal-case tracking-normal text-white">{Object.values(staffSummary).reduce((n, x) => n + (x.unread || 0), 0)}</span>}
                   </button>
                   <span className="flex flex-col items-end leading-tight">
                     <span className={isNetworkOnline ? 'text-green-600 text-[10px]' : 'text-red-600 text-[10px]'}>{isNetworkOnline ? '● online' : '● offline'}</span>
@@ -3029,13 +3072,13 @@ export default function Navigation() {
                   </span>
                 </h3>
               </div>
-              {runnersCollapsed ? null : runnersOnTrack.length === 0 ? (
+              {runnersCollapsed ? null : ridersOnTrack.length === 0 && staffMembers.length === 0 ? (
                 <div className="text-center text-slate-500 py-2 sm:py-4 text-xs">
                   {language === 'en' ? 'Waiting for runners...' : 'Esperando corredores...'}
                 </div>
               ) : (
                 <div className="divide-y divide-slate-200 flex-1 min-h-0 overflow-y-auto overscroll-contain" style={{ WebkitOverflowScrolling: 'touch', touchAction: 'pan-y' }}>
-                  <NavigationPages items={runnersOnTrack} renderItem={(runner) => (
+                  <NavigationPages items={ridersOnTrack} renderItem={(runner) => (
                     <div key={`runner-${runner.id}`} title={language === 'en' ? 'Tap to show details on the map' : 'Toca para ver su ficha sobre el mapa'} onClick={() => { setSelectedPoint({ lat: runner.latitude, lng: runner.longitude, runner }); openRunnerCard(runner.id); }} className={`t4r-runner-row cursor-pointer px-2.5 py-1.5 hover:bg-slate-50 ${trackedRunnerId === runner.id ? 'bg-[#E3ECF8]' : ''}`}>
                       {/* Línea 1: corredor · estado · km a meta */}
                       <div className="flex items-center gap-2 min-w-0">
@@ -3064,6 +3107,34 @@ export default function Navigation() {
                       <span className="sr-only">{language === 'en' ? 'Last position' : 'Última posición'} {runner.last_update ? new Date(runner.last_update).toLocaleTimeString(language === 'en' ? 'en-GB' : 'es-ES', { hour: '2-digit', minute: '2-digit', second: '2-digit', hour12: false }) : (language === 'en' ? 'Unknown' : 'Desconocida')}</span>
                     </div>
                   )} />
+                  {/* Staff: al tocar se abre su ventana de mensajes. */}
+                  {staffMembers.length > 0 && (
+                    <div className="bg-[#FFF8F7]">
+                      <div className="px-2.5 pt-1.5 pb-0.5 text-[10px] font-bold uppercase tracking-wider text-[#B42318]">Staff</div>
+                      {staffMembers.map((member) => {
+                        const info = staffSummary[String(member.device_imei || '').toUpperCase()] || {};
+                        const age = member.position_age_seconds;
+                        return (
+                          <div key={`staff-${member.id}`} onClick={() => openStaffCard(member.id)} title={language === 'en' ? 'Tap to message' : 'Toca para enviarle un mensaje'} className="t4r-runner-row cursor-pointer px-2.5 py-1.5 hover:bg-[#FDECEC]">
+                            <div className="flex items-center gap-2 min-w-0">
+                              <span className="h-2.5 w-2.5 shrink-0 rounded-full bg-[#B42318]" />
+                              <span className="min-w-0 flex-1 truncate text-[13px] font-semibold text-[#111827]">{member.user_name || member.device_name}</span>
+                              <span className={`shrink-0 text-[10px] font-semibold ${age == null ? 'text-slate-400' : age < 30 ? 'text-green-600' : 'text-slate-500'}`}>
+                                {age == null ? (language === 'en' ? 'No signal' : 'Sin señal') : age < 30 ? (language === 'en' ? 'Live' : 'En directo') : age < 3600 ? `${Math.round(age / 60)} min` : `${Math.round(age / 3600)} h`}
+                              </span>
+                              {info.unread > 0 && <span className="shrink-0 rounded-full bg-[#B42318] px-1.5 text-[11px] font-bold text-white">{info.unread}</span>}
+                            </div>
+                            <div className="mt-0.5 flex items-center gap-2 pl-[18px] min-w-0 text-[11px] text-[#5B6474]">
+                              <span className="min-w-0 flex-1 truncate">
+                                {info.last ? `${info.last.from === 'staff' ? '' : (language === 'en' ? 'You: ' : 'Tú: ')}${info.last.kind === 'voice' && !info.last.text ? (language === 'en' ? 'Voice message' : 'Mensaje de voz') : info.last.text}` : (member.staff_role || 'Staff')}
+                              </span>
+                              {Number.isFinite(member.distanceOnTrack) && <span className="shrink-0 tabular-nums">km {(member.distanceOnTrack / 1000).toFixed(1)}</span>}
+                            </div>
+                          </div>
+                        );
+                      })}
+                    </div>
+                  )}
                 </div>
               )}
             </div>

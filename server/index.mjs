@@ -735,7 +735,11 @@ const server = http.createServer(async (req, res) => {
       const deviceId = String(input.device || '').trim().toUpperCase();
       if (!isKnownL4RDevice(deviceId)) return json(res, 404, { error: 'Dispositivo no autorizado' });
       const member = staffMemberFor(readDb(), deviceId);
-      if (!member) return json(res, 200, { staff: false, messages: [] });
+      if (!member) {
+        const same = (v) => String(v || '').trim().toUpperCase() === deviceId;
+        const rider = (readDb().Runner || []).find((r) => same(r.device_id) && r.is_active !== false);
+        return json(res, 200, { staff: false, registered: true, name: rider?.name || '', messages: [] });
+      }
       if (input.delivered) staffChat.mark(deviceId, input.delivered, 'delivered_at', 'staff');
       if (input.read) staffChat.mark(deviceId, input.read, 'read_at', 'staff');
       const sinceMs = Number(input.since) || 0;

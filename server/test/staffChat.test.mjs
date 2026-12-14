@@ -40,3 +40,12 @@ test('mensaje de voz: se guarda el audio y no se expone su archivo', () => {
   assert.deepEqual(publicMessage(m).audio, { mime: 'audio/mp4', duration: 3.4 });
   assert.throws(() => store.send(DEVICE, { from: 'director', text: '   ' }), /Escribe o graba/);
 });
+
+test('el staff también manda mensajes de voz a la dirección', () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'staff-'));
+  const store = new StaffChatStore({ audioDir: path.join(dir, 'audio') });
+  const m = store.send(DEVICE, { from: 'staff', author: 'Juan', kind: 'text', audioBase64: Buffer.from('aac').toString('base64'), audioMime: 'audio/mp4', audioDuration: 2 });
+  assert.equal(m.kind, 'voice');
+  assert.equal(m.from, 'staff');
+  assert.equal(store.summary([DEVICE])[DEVICE].unread, 1);
+});

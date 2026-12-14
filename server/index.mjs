@@ -753,7 +753,11 @@ const server = http.createServer(async (req, res) => {
       if (!isKnownL4RDevice(deviceId)) return json(res, 404, { error: 'Dispositivo no autorizado' });
       const member = staffMemberFor(readDb(), deviceId);
       if (!member) return json(res, 403, { error: 'Este dispositivo no es de un miembro del staff' });
-      const message = staffChat.send(deviceId, { from: 'staff', author: member.name, kind: input.kind, text: input.text });
+      // Texto, respuesta rápida o mensaje de voz (audio en base64, como desde Track4Race).
+      const message = staffChat.send(deviceId, {
+        from: 'staff', author: member.name, kind: input.kind, text: input.text,
+        audioBase64: input.audio_base64 || null, audioMime: input.audio_mime, audioDuration: input.audio_duration,
+      });
       return json(res, 200, { message: publicMessage(message) });
     }
     const staffAudio = url.pathname.match(/^\/api\/(l4r\/messages|staff-chat)\/audio\/([0-9a-f-]{36})$/);

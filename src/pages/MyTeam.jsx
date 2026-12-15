@@ -122,13 +122,24 @@ export default function MyTeam() {
   });
 
   return (
-    <div className="mx-auto max-w-5xl px-4 py-5 sm:px-6 sm:py-6 md:max-w-none" style={{ paddingTop: 'max(1.25rem, env(safe-area-inset-top, 0px))' }}>
-      <div className="mb-5 flex items-center gap-3">
+    <div className="mx-auto max-w-5xl px-3 py-3 sm:px-4 md:max-w-none" style={{ paddingTop: 'max(0.75rem, env(safe-area-inset-top, 0px))' }}>
+      <div className="mb-3 flex items-center gap-3">
         <Link to={createPageUrl('Navigation')} className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-[#E3E7ED] bg-white text-[#0F3D7A]" aria-label={L('Volver al mapa', 'Back to map')}><ArrowLeft className="h-5 w-5" /></Link>
         <div className="min-w-0 flex-1">
-          <h1 className="font-bold">{L('Mi equipo', 'My team')}</h1>
-          <p className="mt-0.5 text-sm text-[#5B6474]">{L('Tus corredores y sus dispositivos de seguimiento', 'Your runners and their tracking devices')}</p>
+          <h1 className="font-bold leading-tight">{L('Mi equipo', 'My team')}</h1>
+          <p className="hidden text-xs text-[#5B6474] sm:block">{L('Tus corredores y sus dispositivos de seguimiento', 'Your runners and their tracking devices')}</p>
         </div>
+        {/* Equipos y número de corredores de cada uno, arriba a la derecha */}
+        {teams.length > 0 && (
+          <div className="flex max-w-[55%] flex-wrap justify-end gap-1.5">
+            {teams.map((t) => (
+              <span key={t.id} className="inline-flex items-center gap-1.5 rounded-full border border-[#E3E7ED] bg-white px-2.5 py-1 text-xs font-semibold text-[#111827] sm:text-sm">
+                <span className="h-2.5 w-2.5 rounded-sm" style={{ backgroundColor: t.color || '#C9CFD8' }} />{t.name}
+                <span className="font-normal text-[#5B6474]">{runners.filter((r) => r.team_id === t.id).length}</span>
+              </span>
+            ))}
+          </div>
+        )}
         <LogoutButton />
       </div>
 
@@ -145,17 +156,8 @@ export default function MyTeam() {
 
       {data && teams.length > 0 && (
         <>
-          <div className="mb-4 flex flex-wrap gap-2">
-            {teams.map((t) => (
-              <span key={t.id} className="inline-flex items-center gap-2 rounded-full border border-[#E3E7ED] bg-white px-3 py-1 text-sm font-semibold text-[#111827]">
-                <span className="h-3 w-3 rounded-sm" style={{ backgroundColor: t.color || '#C9CFD8' }} />{t.name}
-                <span className="text-xs font-normal text-[#5B6474]">{runners.filter((r) => r.team_id === t.id).length}</span>
-              </span>
-            ))}
-          </div>
-
           {!canManage && (
-            <p className="mb-4 rounded-xl border border-[#E3E7ED] bg-[#F7F8FA] p-3 text-sm text-[#5B6474]">
+            <p className="mb-2 rounded-lg bg-[#F7F8FA] px-3 py-1.5 text-xs text-[#5B6474]">
               {L('Puedes ver tus corredores. Para añadir, editar o borrar corredores y dispositivos, pide permiso al administrador.', 'You can view your runners. To add, edit or delete runners and devices, ask the administrator for permission.')}
             </p>
           )}
@@ -171,12 +173,12 @@ export default function MyTeam() {
           <div className="md:flex md:items-start md:gap-4">
           {runners.length > 0 && (
             <div className="md:sticky md:top-4 md:min-w-0 md:flex-1">
-              <TeamLiveMap devices={mapDevices} focus={mapFocus} en={en} className="h-72 sm:h-96 md:mb-0 md:h-[calc(100dvh-190px)] md:min-h-[440px]" onRunnerClick={(id) => openCard(runners.find((x) => x.id === id))}>
+              <TeamLiveMap devices={mapDevices} focus={mapFocus} en={en} className="h-[55vh] min-h-[300px] sm:h-[60vh] md:mb-0 md:h-[calc(100dvh-90px)] md:min-h-[440px]" onRunnerClick={(id) => openCard(runners.find((x) => x.id === id))}>
                 {cards}
               </TeamLiveMap>
             </div>
           )}
-          <div className="md:flex md:h-[calc(100dvh-190px)] md:min-h-[440px] md:w-[340px] md:shrink-0 md:flex-col lg:w-[400px]">
+          <div className="md:flex md:h-[calc(100dvh-90px)] md:min-h-[440px] md:w-[340px] md:shrink-0 md:flex-col lg:w-[400px]">
           <div className="rounded-2xl border border-[#E3E7ED] bg-white md:flex md:min-h-0 md:flex-1 md:flex-col">
             <div className="flex flex-wrap items-center gap-2 border-b border-[#EEF1F5] p-3">
               <label className="flex h-10 min-w-[180px] flex-1 items-center gap-2 rounded-xl border border-[#E3E7ED] bg-white px-3">
@@ -231,7 +233,7 @@ export default function MyTeam() {
                         {isL4RDevice(r.device_id) && <div className="mt-1"><PairedSensors deviceId={r.device_id} states={pairedSensors} en={en} onOpen={canManage ? () => setSensorDialog({ deviceId: String(r.device_id).trim().toUpperCase(), title: r.name }) : undefined} /></div>}
                       </div>
                       {hasPosition(liveData) && <button type="button" onClick={() => { setMapFocus({ device: mapDevices.find((d) => sameId(d.device_imei, r.device_id)) || liveData }); window.scrollTo({ top: 0, behavior: 'smooth' }); }} className="rounded-lg p-2 text-[#0F3D7A] hover:bg-[#F3F5F8]" title={L('Ver en el mapa', 'Show on map')} aria-label={L('Ver en el mapa', 'Show on map')}><MapPin className="h-4 w-4" /></button>}
-                      <Link to={`/RunnerActivities?runner=${encodeURIComponent(r.id)}`} className="rounded-lg p-2 text-[#0F3D7A] hover:bg-[#F3F5F8]" title={L('Actividades', 'Activities')} aria-label={L('Actividades', 'Activities')}><TrendingUp className="h-4 w-4" /></Link>
+                      <Link to={`/RunnerActivities?runner=${encodeURIComponent(r.id)}&from=MyTeam`} className="rounded-lg p-2 text-[#0F3D7A] hover:bg-[#F3F5F8]" title={L('Actividades', 'Activities')} aria-label={L('Actividades', 'Activities')}><TrendingUp className="h-4 w-4" /></Link>
                       {canManage && <div className="flex shrink-0 items-center gap-1">
                         {isL4RDevice(r.device_id) && (
                           <button type="button" onClick={() => setSensorDialog({ deviceId: String(r.device_id).trim().toUpperCase(), title: r.name })} className="rounded-lg p-2 text-[#0F3D7A] hover:bg-[#F3F5F8]" title={L('Sensores Bluetooth', 'Bluetooth sensors')} aria-label={L('Sensores Bluetooth', 'Bluetooth sensors')}><Bluetooth className="h-4 w-4" /></button>

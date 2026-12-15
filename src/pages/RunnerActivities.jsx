@@ -3,6 +3,7 @@
 // Datos: función runnerActivities (server/activities.mjs).
 import React, { useEffect, useMemo, useState } from "react";
 import { useNavigate, useSearchParams } from "react-router-dom";
+import { createPageUrl } from "@/utils";
 import { MapContainer, Polyline, TileLayer, CircleMarker, useMap } from "react-leaflet";
 import { CartesianGrid, Line, LineChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
 import { ArrowLeft, ChevronRight, Loader2, Plus, TrendingUp, X } from "lucide-react";
@@ -87,7 +88,9 @@ export default function RunnerActivities() {
   const runnerId = params.get("runner");
   const activityId = params.get("activity");
   const view = params.get("view") || "list";
-  const go = (next) => setParams(Object.fromEntries(Object.entries({ runner: runnerId, ...next }).filter(([, v]) => v)));
+  // Pantalla de la que se vino (Mi equipo o Corredores), para volver a ella sin depender del historial.
+  const from = ["MyTeam", "RunnerManagement"].includes(params.get("from")) ? params.get("from") : null;
+  const go = (next) => setParams(Object.fromEntries(Object.entries({ runner: runnerId, from, ...next }).filter(([, v]) => v)));
 
   const [period, setPeriod] = useState("30d");
   const [list, setList] = useState(null);
@@ -108,7 +111,7 @@ export default function RunnerActivities() {
   }, [activityId]);
 
   const runner = list?.runner;
-  const backToRunners = () => navigate(-1);
+  const backToRunners = () => navigate(createPageUrl(from || "MyTeam"));
 
   if (!runnerId) return <div className="p-6 text-sm text-[#5B6474]">{L("Elige una corredora en Corredores o Mi equipo.", "Pick a runner in Runners or My team.")}</div>;
 

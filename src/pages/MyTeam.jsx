@@ -12,6 +12,7 @@ import SensorManagerDialog from "@/components/gps/SensorManagerDialog";
 import PairedSensors, { isL4RDevice, usePairedSensors } from "@/components/gps/PairedSensors";
 import LogoutButton from "@/components/common/LogoutButton";
 import TeamLiveMap from "@/components/runners/TeamLiveMap";
+import RunnerFloatingCard from "@/components/navigation/RunnerFloatingCard";
 
 // «Mi equipo»: un usuario no administrador gestiona los corredores de los
 // equipos a los que está asociado. Al guardar un corredor, su dispositivo se
@@ -37,6 +38,8 @@ export default function MyTeam() {
   const [sensorRefresh, setSensorRefresh] = useState(0);
   const [deletingId, setDeletingId] = useState(null);
   const [mapFocus, setMapFocus] = useState(null); // { device } para centrar el mapa
+  // Fichas en directo abiertas (mismas que en navegación), por id de corredor.
+  const [openCards, setOpenCards] = useState([]);
 
   const load = useCallback(async () => {
     try { setData(await invoke({ action: 'list' })); setLoadError(null); }
@@ -180,7 +183,17 @@ export default function MyTeam() {
                   const liveData = liveFor(r.device_id);
                   const battery = Number(liveData?.battery_level);
                   return (
-                    <li key={r.id} className="flex flex-wrap items-center gap-3 px-3 py-3 sm:px-4">
+                    <li
+                      key={r.id}
+                      onClick={(e) => {
+                        if (e.target.closest('button, a, input')) return;
+                        if (r.member_type === 'staff') return;
+                        if (!liveData) { setNotice({ tone: 'warn', text: L(`${r.name} no tiene datos en directo ahora mismo.`, `${r.name} has no live data right now.`) }); return; }
+                        setOpenCards((ids) => (ids.includes(r.id) ? ids : [...ids, r.id]));
+                      }}
+                      title={r.member_type === 'staff' ? undefined : L('Toca para ver sus datos en directo', 'Tap to see live data')}
+                      className={`flex flex-wrap items-center gap-3 px-3 py-3 sm:px-4 ${r.member_type === 'staff' ? '' : 'cursor-pointer hover:bg-[#F8FAFC]'} ${openCards.includes(r.id) ? 'bg-[#E3ECF8]' : ''}`}
+                    >
                       <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full border-[2.5px] text-[11px] font-bold" style={{ borderColor: team?.color || '#C9CFD8' }}>
                         {String(r.name || '?').split(' ').filter(Boolean).slice(0, 2).map((w) => w[0]).join('').toUpperCase()}
                       </span>
@@ -221,6 +234,22 @@ export default function MyTeam() {
           </div>
           </div>
         </>
+      )}
+
+      {/* Fichas en directo de los corredores tocados: se mueven y se cierran con la X. */}
+      {openCards.length > 0 && (
+        <div className="pointer-events-none fixed inset-0 z-[1004]">
+          <div className="pointer-events-auto">
+            {openCards.map((id, index) => {
+              const r = runners.find((x) => x.id === id);
+              const d = r && liveFor(r.device_id);
+              if (!d) return null;
+              const team = teamOf(r.team_id);
+              const card = { ...d, id: r.id, user_name: d.user_name || r.name, team_name: d.team_name || team?.name, color: d.color || team?.color };
+              return <RunnerFloatingCard key={`card-${id}`} runner={card} index={index} language={language} onClose={() => setOpenCards((ids) => ids.filter((x) => x !== id))} />;
+            })}
+          </div>
+        </div>
       )}
 
       <AnimatePresence>

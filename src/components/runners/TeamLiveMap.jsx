@@ -1,6 +1,7 @@
-import React, { useCallback, useEffect, useRef } from "react";
+import React, { useCallback, useEffect, useRef, useState } from "react";
 import { Users } from "lucide-react";
 import VectorMapView from "@/components/navigation/VectorMapView";
+import { PlannerViewControls, StreetViewWindow } from "@/components/planner/PlannerStreetView";
 
 // Mapa pequeño con la posición en vivo de los dispositivos del equipo
 // (el mismo mapa que el apartado Seguimiento), para la página «Mi equipo».
@@ -12,6 +13,8 @@ export default function TeamLiveMap({ devices, focus, en, className = 'h-64 sm:h
   const devicesRef = useRef(devices);
   const fittedRef = useRef(false);
   const located = devices.filter(hasPosition);
+  const [streetView, setStreetView] = useState(null);
+  const L = (es, english) => (en ? english : es);
 
   const fitAll = useCallback((force = false) => {
     const map = mapRef.current;
@@ -53,6 +56,11 @@ export default function TeamLiveMap({ devices, focus, en, className = 'h-64 sm:h
         <Users className="h-4 w-4" />
         {en ? 'Show all' : 'Ver todos'}
       </button>
+      {/* Zoom y muñeco de Street View (se suelta en cualquier calle con imágenes) */}
+      <div className="absolute right-3 top-3 z-[6] flex flex-col gap-2">
+        <PlannerViewControls getMap={() => mapRef.current} onOpen={setStreetView} L={L} />
+      </div>
+      <StreetViewWindow position={streetView} onClose={() => setStreetView(null)} L={L} zClass="z-[1005]" />
       {/* Fichas en directo de las corredoras, sobre el mapa */}
       {children}
       {located.length === 0 && (

@@ -141,7 +141,7 @@ export function PlannerViewControls({ getMap, onOpen, L }) {
 }
 
 /** Ventana de Street View (la misma que en navegación): se puede mover y cerrar. */
-export function StreetViewWindow({ position, onClose, L }) {
+export function StreetViewWindow({ position, onClose, L, zClass = "z-30" }) {
   const [apiKey, setApiKey] = useState(null);
   const [failed, setFailed] = useState(false);
   const [offset, setOffset] = useState({ x: 0, y: 0 });
@@ -163,7 +163,7 @@ export function StreetViewWindow({ position, onClose, L }) {
   const where = position.panoId ? `pano=${encodeURIComponent(position.panoId)}` : `location=${position.lat},${position.lng}`;
 
   return (
-    <div className="pointer-events-none absolute inset-0 z-30 flex items-start justify-center px-2 pt-16 sm:pt-3">
+    <div className={`pointer-events-none absolute inset-0 ${zClass} flex items-start justify-center px-2 pt-16 sm:pt-3`}>
       <div
         className="pointer-events-auto relative w-full max-w-4xl overflow-hidden rounded-2xl border border-[#E3E7ED] bg-white shadow-2xl"
         style={{ height: "clamp(200px, 45vh, 460px)", transform: `translate(${offset.x}px, ${offset.y}px)` }}

@@ -8,6 +8,7 @@ import { base44 } from "@/api/base44Client";
 import { useLanguage } from "@/lib/LanguageContext";
 import PlannerMap from "@/components/planner/PlannerMap";
 import PlannerProfile from "@/components/planner/PlannerProfile";
+import { PlannerViewControls, StreetViewWindow } from "@/components/planner/PlannerStreetView";
 import { AUTOPLOT_MODES, AutoPlotPanel, RoutePickerPanel, SaveDialog, ToolsPanel } from "@/components/planner/PlannerPanels";
 import {
   anchorDistances, anchorOf, appendSegment, distanceAt, duplicateSection, emptyPlan, fillElevationGaps, flatten, isClosed, isEmpty,
@@ -115,6 +116,7 @@ export default function RoutePlanner() {
   const [saving, setSaving] = useState(false);
   const [draftOffer, setDraftOffer] = useState(null);
   const [searchOpen, setSearchOpen] = useState(false);
+  const [streetView, setStreetView] = useState(null);
   const [searchQuery, setSearchQuery] = useState('');
   const [searchResults, setSearchResults] = useState(null);
   const initialView = useMemo(() => readJson(VIEW_KEY), []);
@@ -680,7 +682,11 @@ export default function RoutePlanner() {
         <div className="absolute right-2 top-2 z-20 flex flex-col gap-2 sm:right-3 sm:top-3">
           <button type="button" onClick={locate} className="flex h-11 w-11 items-center justify-center rounded-xl border border-[#E3E7ED] bg-white text-[#0F3D7A] shadow-md" aria-label={L('Mi posición', 'My location')}><LocateFixed className="h-5 w-5" /></button>
           <button type="button" onClick={() => setMapStyle((s) => (s === 'streets' ? 'satellite' : 'streets'))} className={`flex h-11 w-11 items-center justify-center rounded-xl border shadow-md ${mapStyle === 'satellite' ? 'border-[#0F3D7A] bg-[#0F3D7A] text-white' : 'border-[#E3E7ED] bg-white text-[#0F3D7A]'}`} aria-label={L('Satélite', 'Satellite')} title={mapStyle === 'satellite' ? L('Calles', 'Streets') : L('Satélite', 'Satellite')}><Layers className="h-5 w-5" /></button>
+          <PlannerViewControls getMap={() => mapRef.current?.map()} onOpen={setStreetView} L={L} />
         </div>
+
+        {/* Street View: se abre al soltar el muñeco en cualquier punto del mapa */}
+        <StreetViewWindow position={streetView} onClose={() => setStreetView(null)} L={L} />
 
         {/* Avisos e instrucciones */}
         <div className="pointer-events-none absolute inset-x-0 top-16 z-20 flex flex-col items-center gap-2 px-3 sm:top-3">

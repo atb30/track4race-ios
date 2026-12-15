@@ -71,7 +71,7 @@ export default function MyTeam() {
   const mapDevices = useMemo(() => visible
     .map((r) => {
       const d = live.find((x) => sameId(x.device_imei, r.device_id));
-      return d ? { ...d, device_name: r.name || d.device_name, color: d.color || teams.find((t) => t.id === r.team_id)?.color } : null;
+      return d ? { ...d, id: r.id, device_name: r.name || d.device_name, color: d.color || teams.find((t) => t.id === r.team_id)?.color } : null;
     })
     .filter(Boolean), [visible, live, teams]);
   const hasPosition = (d) => d && Number.isFinite(Number(d.latitude)) && Number.isFinite(Number(d.longitude)) && (Number(d.latitude) !== 0 || Number(d.longitude) !== 0);
@@ -102,6 +102,24 @@ export default function MyTeam() {
   };
 
   const teamOf = (id) => teams.find((t) => t.id === id);
+
+  // Abre la ficha en directo de un corredor y centra el mapa en él (desde la lista o el mapa).
+  const openCard = (r, { scroll = false } = {}) => {
+    if (!r || r.member_type === 'staff') return;
+    const liveData = liveFor(r.device_id);
+    if (!liveData) { setNotice({ tone: 'warn', text: L(`${r.name} no tiene datos en directo ahora mismo.`, `${r.name} has no live data right now.`) }); return; }
+    setOpenCards((ids) => (ids.includes(r.id) ? ids : [...ids, r.id]));
+    if (hasPosition(liveData)) setMapFocus({ device: mapDevices.find((d) => d.id === r.id) || liveData });
+    if (scroll) window.scrollTo({ top: 0, behavior: 'smooth' });
+  };
+  const cards = openCards.map((id, index) => {
+    const r = runners.find((x) => x.id === id);
+    const d = r && liveFor(r.device_id);
+    if (!d) return null;
+    const team = teamOf(r.team_id);
+    const card = { ...d, id: r.id, user_name: d.user_name || r.name, team_name: d.team_name || team?.name, color: d.color || team?.color };
+    return <RunnerFloatingCard key={`card-${id}`} runner={card} index={index} language={language} onClose={() => setOpenCards((ids) => ids.filter((x) => x !== id))} />;
+  });
 
   return (
     <div className="mx-auto max-w-5xl px-4 py-5 sm:px-6 sm:py-6 md:max-w-none" style={{ paddingTop: 'max(1.25rem, env(safe-area-inset-top, 0px))' }}>
@@ -153,7 +171,9 @@ export default function MyTeam() {
           <div className="md:flex md:items-start md:gap-4">
           {runners.length > 0 && (
             <div className="md:sticky md:top-4 md:min-w-0 md:flex-1">
-              <TeamLiveMap devices={mapDevices} focus={mapFocus} en={en} className="h-72 sm:h-96 md:mb-0 md:h-[calc(100dvh-190px)] md:min-h-[440px]" />
+              <TeamLiveMap devices={mapDevices} focus={mapFocus} en={en} className="h-72 sm:h-96 md:mb-0 md:h-[calc(100dvh-190px)] md:min-h-[440px]" onRunnerClick={(id) => openCard(runners.find((x) => x.id === id))}>
+                {cards}
+              </TeamLiveMap>
             </div>
           )}
           <div className="md:flex md:h-[calc(100dvh-190px)] md:min-h-[440px] md:w-[340px] md:shrink-0 md:flex-col lg:w-[400px]">
@@ -187,9 +207,8 @@ export default function MyTeam() {
                       key={r.id}
                       onClick={(e) => {
                         if (e.target.closest('button, a, input')) return;
-                        if (r.member_type === 'staff') return;
-                        if (!liveData) { setNotice({ tone: 'warn', text: L(`${r.name} no tiene datos en directo ahora mismo.`, `${r.name} has no live data right now.`) }); return; }
-                        setOpenCards((ids) => (ids.includes(r.id) ? ids : [...ids, r.id]));
+                        // En el móvil el mapa está encima de la lista: se sube a él.
+                        openCard(r, { scroll: !window.matchMedia('(min-width: 768px)').matches });
                       }}
                       title={r.member_type === 'staff' ? undefined : L('Toca para ver sus datos en directo', 'Tap to see live data')}
                       className={`flex flex-wrap items-center gap-3 px-3 py-3 sm:px-4 ${r.member_type === 'staff' ? '' : 'cursor-pointer hover:bg-[#F8FAFC]'} ${openCards.includes(r.id) ? 'bg-[#E3ECF8]' : ''}`}
@@ -234,22 +253,6 @@ export default function MyTeam() {
           </div>
           </div>
         </>
-      )}
-
-      {/* Fichas en directo de los corredores tocados: se mueven y se cierran con la X. */}
-      {openCards.length > 0 && (
-        <div className="pointer-events-none fixed inset-0 z-[1004]">
-          <div className="pointer-events-auto">
-            {openCards.map((id, index) => {
-              const r = runners.find((x) => x.id === id);
-              const d = r && liveFor(r.device_id);
-              if (!d) return null;
-              const team = teamOf(r.team_id);
-              const card = { ...d, id: r.id, user_name: d.user_name || r.name, team_name: d.team_name || team?.name, color: d.color || team?.color };
-              return <RunnerFloatingCard key={`card-${id}`} runner={card} index={index} language={language} onClose={() => setOpenCards((ids) => ids.filter((x) => x !== id))} />;
-            })}
-          </div>
-        </div>
       )}
 
       <AnimatePresence>

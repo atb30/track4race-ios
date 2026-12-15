@@ -178,6 +178,7 @@ export default function VectorMapView({
   onMapReady,
   onMapVisible,
   onStreetViewOpen,
+  onRunnerClick,
   profileVisible = true,
   viewMode = "2d",
 }) {
@@ -189,6 +190,9 @@ export default function VectorMapView({
   const programmaticMoveRef = useRef(false);
   const callbacksRef = useRef({ onMapInteraction, onMapReady, onMapVisible });
   useEffect(() => { callbacksRef.current = { onMapInteraction, onMapReady, onMapVisible }; }, [onMapInteraction, onMapReady, onMapVisible]);
+  // Tocar el punto de un corredor (solo donde se pide, p. ej. «Mi equipo»).
+  const onRunnerClickRef = useRef(onRunnerClick);
+  useEffect(() => { onRunnerClickRef.current = onRunnerClick; }, [onRunnerClick]);
 
   const waypoints = gpxTrack?.waypoints || [];
 
@@ -370,7 +374,14 @@ export default function VectorMapView({
         continue;
       }
       const start = motionRef.current.position(runner.id) || { lat: Number(runner.latitude), lng: Number(runner.longitude) };
-      const marker = new maplibregl.Marker({ element: runnerMarker(runner) }).setLngLat([start.lng, start.lat]).addTo(map);
+      const element = runnerMarker(runner);
+      const runnerId = runner.id;
+      element.addEventListener("click", (event) => {
+        if (!onRunnerClickRef.current) return;
+        event.stopPropagation();
+        onRunnerClickRef.current(runnerId);
+      });
+      const marker = new maplibregl.Marker({ element }).setLngLat([start.lng, start.lat]).addTo(map);
       markers.set(runner.id, { marker, look });
     }
     for (const [id, entry] of markers) {

@@ -7,7 +7,7 @@ import VectorMapView from "@/components/navigation/VectorMapView";
 const hasPosition = (r) => Number.isFinite(Number(r.latitude)) && Number.isFinite(Number(r.longitude))
   && (Number(r.latitude) !== 0 || Number(r.longitude) !== 0);
 
-export default function TeamLiveMap({ devices, focus, en, className = 'h-64 sm:h-80 lg:h-96' }) {
+export default function TeamLiveMap({ devices, focus, en, className = 'h-64 sm:h-80 lg:h-96', onRunnerClick, children }) {
   const mapRef = useRef(null);
   const devicesRef = useRef(devices);
   const fittedRef = useRef(false);
@@ -42,6 +42,7 @@ export default function TeamLiveMap({ devices, focus, en, className = 'h-64 sm:h
         runners={devices}
         showDistanceCircles={false}
         profileVisible={false}
+        onRunnerClick={onRunnerClick}
         onMapReady={(adapter) => { mapRef.current = adapter?.raw || null; fitAll(); }}
       />
       <button
@@ -52,6 +53,8 @@ export default function TeamLiveMap({ devices, focus, en, className = 'h-64 sm:h
         <Users className="h-4 w-4" />
         {en ? 'Show all' : 'Ver todos'}
       </button>
+      {/* Fichas en directo de las corredoras, sobre el mapa */}
+      {children}
       {located.length === 0 && (
         <div className="pointer-events-none absolute inset-x-0 bottom-3 z-[5] flex justify-center px-3">
           <span className="rounded-xl bg-white/90 px-3 py-1.5 text-xs text-[#5B6474] shadow">

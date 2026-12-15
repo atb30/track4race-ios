@@ -376,9 +376,12 @@ export default function ElevationProfile({
   // así la escala vertical (lo "aplanado" del perfil) no cambia.
   const bottomPad = Math.min(verticalPadding, Math.max(2, elevationRange * 0.04));
   const yDomainMin = Math.max(0, minElevation - bottomPad);
-  // Arriba solo el margen justo para los iconos: el relieve ocupa casi todo el
-  // alto del gráfico en lugar de quedarse en una línea fina abajo.
-  const yDomainMax = maxElevation + verticalPadding + iconMargin * Math.max(0.3, Math.min(1, elevationRange / 300));
+  // Escala vertical como en los libros de ruta: proporcional a la distancia que
+  // se ve. Una etapa llana se ve llana (unos metros de desnivel no llenan el
+  // gráfico) y un puerto sigue viéndose como puerto.
+  const visibleKmForScale = Math.max(0.5, (domain?.[1] ?? totalDistance) - (domain?.[0] ?? 0));
+  const minVisibleRange = 100 + visibleKmForScale * 10;
+  const yDomainMax = yDomainMin + Math.max(elevationRange + verticalPadding, minVisibleRange) + iconMargin * Math.max(0.3, Math.min(1, elevationRange / 300));
 
   // Altura del área de dibujo: alto real del gráfico menos los márgenes del
   // AreaChart { top: 35, bottom: 20 }.
@@ -567,7 +570,7 @@ export default function ElevationProfile({
           <p className="font-semibold text-slate-800">Km {label?.toFixed(1)}</p>
           <p className="text-green-600">Elevación: {payload[0].value?.toFixed(0)}m</p>
           {v2Segments ? (() => { const seg = segmentAt(v2Segments, label); return seg ? (
-            <p className="font-medium" style={{ color: seg.band === 3 ? '#475569' : seg.color }}>
+            <p className="font-medium" style={{ color: seg.band <= 1 ? '#475569' : seg.color }}>
               {en ? BANDS[seg.band].en : BANDS[seg.band].es}: {(seg.toKm - seg.fromKm).toFixed(1)} km {en ? 'at' : 'al'} {seg.grade.toFixed(1)} %{Math.abs(seg.maxGrade - seg.grade) >= 1 ? ` · máx. ${seg.maxGrade.toFixed(0)} %` : ''}
               <span className="block text-xs text-slate-500">km {seg.fromKm.toFixed(1)}–{seg.toKm.toFixed(1)}</span>
             </p>) : null; })() : grade ? <p className="text-orange-600">{en ? 'Gradient' : 'Pendiente'}: {grade.toFixed(1)}%</p> : null}
@@ -600,8 +603,8 @@ export default function ElevationProfile({
       const startKm = data[0]?.distance || 0;
       const span = Math.max(0.001, (data[data.length - 1]?.distance || totalDistance) - startKm);
       return v2Segments.flatMap((seg, i) => [
-        <stop key={`v2a-${i}`} offset={`${((seg.fromKm - startKm) / span) * 100}%`} stopColor={seg.color} stopOpacity={0.9} />,
-        <stop key={`v2b-${i}`} offset={`${((seg.toKm - startKm) / span) * 100}%`} stopColor={seg.color} stopOpacity={0.9} />,
+        <stop key={`v2a-${i}`} offset={`${((seg.fromKm - startKm) / span) * 100}%`} stopColor={seg.color} stopOpacity={seg.band <= 1 ? 0.35 : 0.7} />,
+        <stop key={`v2b-${i}`} offset={`${((seg.toKm - startKm) / span) * 100}%`} stopColor={seg.color} stopOpacity={seg.band <= 1 ? 0.35 : 0.7} />,
       ]);
     }
     return data.map((point, index) =>
@@ -940,7 +943,9 @@ export default function ElevationProfile({
           <Area 
             type="monotone" 
             dataKey="elevation" 
-            stroke="#3b82f6" 
+            stroke="#334155"
+            strokeWidth={1.5}
+            strokeOpacity={0.8} 
             fill="url(#gradeGradient)" 
             fillOpacity={1.0} 
             dot={false}

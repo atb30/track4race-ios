@@ -627,6 +627,14 @@ export default function Navigation() {
     try { localStorage.setItem('track4race:runners-collapsed', value ? '0' : '1'); } catch { /* sin almacenamiento */ }
     return !value;
   });
+  // Apartado de staff plegable (se recuerda en el dispositivo).
+  const [staffCollapsed, setStaffCollapsed] = useState(() => {
+    try { return localStorage.getItem('track4race:staff-collapsed') === '1'; } catch { return false; }
+  });
+  const toggleStaffCollapsed = () => setStaffCollapsed((value) => {
+    try { localStorage.setItem('track4race:staff-collapsed', value ? '0' : '1'); } catch { /* sin almacenamiento */ }
+    return !value;
+  });
   const [poisCollapsed, setPoisCollapsed] = useState(() => {
     try { return localStorage.getItem('track4race:pois-collapsed') === '1'; } catch { return false; }
   });
@@ -2978,7 +2986,7 @@ export default function Navigation() {
 
           {/* Elevation Profile - RESPONSIVE HEIGHT */}
           {showElevationProfile && (
-            <div className="navigation-elevation-profile absolute left-0 w-full h-32 sm:h-48 pointer-events-none z-[1001]">
+            <div className="navigation-elevation-profile absolute left-0 w-full h-28 sm:h-40 pointer-events-none z-[1001]">
               <div className="absolute top-2 left-2 pointer-events-auto z-10 flex items-center gap-1.5">
                 <Button variant={selectionMode ? "default" : "outline"} size="sm" onClick={() => setSelectionMode(!selectionMode)}
                   className={`flex items-center gap-2 shadow-lg ${selectionMode ? 'bg-blue-600 hover:bg-blue-700 text-white' : 'bg-white/90 backdrop-blur-sm text-slate-700 hover:bg-white border-slate-200'}`}
@@ -3045,6 +3053,51 @@ export default function Navigation() {
 
             {/* Runners on Track Section - RESPONSIVE TEXT */}
             {/* Corredores: alto ajustable con la barra divisoria y scroll propio. */}
+            {/* Staff: apartado propio, encima de los corredores. Al tocar a alguien se abre su ventana de mensajes. */}
+            {staffMembers.length > 0 && (
+              <div className="flex flex-none flex-col min-h-0 border-b border-slate-300" style={{ maxHeight: staffCollapsed ? undefined : '35%' }}>
+                <div className="bg-[#FFF1F0] p-1 sm:p-2">
+                  <button
+                    type="button"
+                    onClick={toggleStaffCollapsed}
+                    aria-expanded={!staffCollapsed}
+                    className="flex min-h-[32px] w-full items-center gap-2 text-left text-xs font-semibold uppercase tracking-wider text-[#B42318]"
+                  >
+                    <ChevronRight className={`w-3 h-3 sm:w-4 sm:h-4 transition-transform ${staffCollapsed ? '' : 'rotate-90'}`}/>
+                    Staff
+                    <span className="rounded-full bg-white px-1.5 py-0.5 text-[10px] normal-case tracking-normal text-[#B42318]">{staffMembers.length}</span>
+                    {Object.values(staffSummary).some((x) => x.unread) && <span className="rounded-full bg-[#B42318] px-1.5 py-0.5 text-[10px] normal-case tracking-normal text-white">{Object.values(staffSummary).reduce((n, x) => n + (x.unread || 0), 0)} {language === 'en' ? 'new' : 'nuevos'}</span>}
+                  </button>
+                </div>
+                {!staffCollapsed && (
+                  <div className="divide-y divide-slate-200 min-h-0 overflow-y-auto overscroll-contain bg-[#FFF8F7]" style={{ WebkitOverflowScrolling: 'touch', touchAction: 'pan-y' }}>
+                    {staffMembers.map((member) => {
+                        const info = staffSummary[String(member.device_imei || '').toUpperCase()] || {};
+                        const age = member.position_age_seconds;
+                        return (
+                          <div key={`staff-${member.id}`} onClick={() => openStaffCard(member.id)} title={language === 'en' ? 'Tap to message' : 'Toca para enviarle un mensaje'} className="t4r-runner-row cursor-pointer px-2.5 py-1.5 hover:bg-[#FDECEC]">
+                            <div className="flex items-center gap-2 min-w-0">
+                              <span className="h-2.5 w-2.5 shrink-0 rounded-full bg-[#B42318]" />
+                              <span className="min-w-0 flex-1 truncate text-[13px] font-semibold text-[#111827]">{member.user_name || member.device_name}</span>
+                              <span className={`shrink-0 text-[10px] font-semibold ${age == null ? 'text-slate-400' : age < 30 ? 'text-green-600' : 'text-slate-500'}`}>
+                                {age == null ? (language === 'en' ? 'No signal' : 'Sin señal') : age < 30 ? (language === 'en' ? 'Live' : 'En directo') : age < 3600 ? `${Math.round(age / 60)} min` : `${Math.round(age / 3600)} h`}
+                              </span>
+                              {info.unread > 0 && <span className="shrink-0 rounded-full bg-[#B42318] px-1.5 text-[11px] font-bold text-white">{info.unread}</span>}
+                            </div>
+                            <div className="mt-0.5 flex items-center gap-2 pl-[18px] min-w-0 text-[11px] text-[#5B6474]">
+                              <span className="min-w-0 flex-1 truncate">
+                                {info.last ? `${info.last.from === 'staff' ? '' : (language === 'en' ? 'You: ' : 'Tú: ')}${info.last.kind === 'voice' && !info.last.text ? (language === 'en' ? 'Voice message' : 'Mensaje de voz') : info.last.text}` : (member.staff_role || 'Staff')}
+                              </span>
+                              {Number.isFinite(member.distanceOnTrack) && <span className="shrink-0 tabular-nums">km {(member.distanceOnTrack / 1000).toFixed(1)}</span>}
+                            </div>
+                          </div>
+                        );
+                      })}
+                  </div>
+                )}
+              </div>
+            )}
+
             <div className={`flex flex-col min-h-0 ${!runnersCollapsed && poisCollapsed ? 'flex-1' : 'flex-none'}`} style={runnersCollapsed || poisCollapsed ? undefined : { height: `${listsSplit * 100}%` }}>
               <div className={`bg-slate-100 p-1 sm:p-2 ${runnersCollapsed ? '' : 'border-b border-slate-800'}`}>
                  <h3 className="text-xs text-slate-500 uppercase font-semibold tracking-wider flex items-center justify-between gap-2">
@@ -3057,8 +3110,7 @@ export default function Navigation() {
                   >
                   <ChevronRight className={`w-3 h-3 sm:w-4 sm:h-4 transition-transform ${runnersCollapsed ? '' : 'rotate-90'}`}/>
                   {language === 'en' ? 'Runners on Route' : 'Corredores en Ruta'}
-                  {runnersCollapsed && ridersOnTrack.length + staffMembers.length > 0 && <span className="rounded-full bg-[#E3ECF8] px-1.5 py-0.5 text-[10px] normal-case tracking-normal text-[#0F3D7A]">{ridersOnTrack.length + staffMembers.length}</span>}
-                  {runnersCollapsed && Object.values(staffSummary).some((x) => x.unread) && <span className="rounded-full bg-[#B42318] px-1.5 py-0.5 text-[10px] normal-case tracking-normal text-white">{Object.values(staffSummary).reduce((n, x) => n + (x.unread || 0), 0)}</span>}
+                  {runnersCollapsed && ridersOnTrack.length > 0 && <span className="rounded-full bg-[#E3ECF8] px-1.5 py-0.5 text-[10px] normal-case tracking-normal text-[#0F3D7A]">{ridersOnTrack.length}</span>}
                   </button>
                   <span className="flex flex-col items-end leading-tight">
                     <span className={isNetworkOnline ? 'text-green-600 text-[10px]' : 'text-red-600 text-[10px]'}>{isNetworkOnline ? '● online' : '● offline'}</span>
@@ -3072,7 +3124,7 @@ export default function Navigation() {
                   </span>
                 </h3>
               </div>
-              {runnersCollapsed ? null : ridersOnTrack.length === 0 && staffMembers.length === 0 ? (
+              {runnersCollapsed ? null : ridersOnTrack.length === 0 ? (
                 <div className="text-center text-slate-500 py-2 sm:py-4 text-xs">
                   {language === 'en' ? 'Waiting for runners...' : 'Esperando corredores...'}
                 </div>
@@ -3107,34 +3159,6 @@ export default function Navigation() {
                       <span className="sr-only">{language === 'en' ? 'Last position' : 'Última posición'} {runner.last_update ? new Date(runner.last_update).toLocaleTimeString(language === 'en' ? 'en-GB' : 'es-ES', { hour: '2-digit', minute: '2-digit', second: '2-digit', hour12: false }) : (language === 'en' ? 'Unknown' : 'Desconocida')}</span>
                     </div>
                   )} />
-                  {/* Staff: al tocar se abre su ventana de mensajes. */}
-                  {staffMembers.length > 0 && (
-                    <div className="bg-[#FFF8F7]">
-                      <div className="px-2.5 pt-1.5 pb-0.5 text-[10px] font-bold uppercase tracking-wider text-[#B42318]">Staff</div>
-                      {staffMembers.map((member) => {
-                        const info = staffSummary[String(member.device_imei || '').toUpperCase()] || {};
-                        const age = member.position_age_seconds;
-                        return (
-                          <div key={`staff-${member.id}`} onClick={() => openStaffCard(member.id)} title={language === 'en' ? 'Tap to message' : 'Toca para enviarle un mensaje'} className="t4r-runner-row cursor-pointer px-2.5 py-1.5 hover:bg-[#FDECEC]">
-                            <div className="flex items-center gap-2 min-w-0">
-                              <span className="h-2.5 w-2.5 shrink-0 rounded-full bg-[#B42318]" />
-                              <span className="min-w-0 flex-1 truncate text-[13px] font-semibold text-[#111827]">{member.user_name || member.device_name}</span>
-                              <span className={`shrink-0 text-[10px] font-semibold ${age == null ? 'text-slate-400' : age < 30 ? 'text-green-600' : 'text-slate-500'}`}>
-                                {age == null ? (language === 'en' ? 'No signal' : 'Sin señal') : age < 30 ? (language === 'en' ? 'Live' : 'En directo') : age < 3600 ? `${Math.round(age / 60)} min` : `${Math.round(age / 3600)} h`}
-                              </span>
-                              {info.unread > 0 && <span className="shrink-0 rounded-full bg-[#B42318] px-1.5 text-[11px] font-bold text-white">{info.unread}</span>}
-                            </div>
-                            <div className="mt-0.5 flex items-center gap-2 pl-[18px] min-w-0 text-[11px] text-[#5B6474]">
-                              <span className="min-w-0 flex-1 truncate">
-                                {info.last ? `${info.last.from === 'staff' ? '' : (language === 'en' ? 'You: ' : 'Tú: ')}${info.last.kind === 'voice' && !info.last.text ? (language === 'en' ? 'Voice message' : 'Mensaje de voz') : info.last.text}` : (member.staff_role || 'Staff')}
-                              </span>
-                              {Number.isFinite(member.distanceOnTrack) && <span className="shrink-0 tabular-nums">km {(member.distanceOnTrack / 1000).toFixed(1)}</span>}
-                            </div>
-                          </div>
-                        );
-                      })}
-                    </div>
-                  )}
                 </div>
               )}
             </div>

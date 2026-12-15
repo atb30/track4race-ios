@@ -9,16 +9,20 @@
 // 3) Longitud mínima de tramo (depende de lo que se ve en pantalla) y unión
 //    de tramos seguidos con el mismo color, con un margen en los cortes.
 
+// Como en los libros de ruta de la Vuelta y el Tour: llano y bajadas en un
+// tono neutro, y las subidas por tramos de pendiente media (2-4, 4-7, 7-10,
+// 10-12, 12-15 y más de 15 %), del amarillo al casi negro.
 export const BANDS = [
-  { max: -9, color: '#1E3A8A', es: 'Bajada fuerte', en: 'Steep descent' },
-  { max: -6, color: '#4A8BD6', es: 'Bajada', en: 'Descent' },
-  { max: -3, color: '#9CC3EC', es: 'Bajada suave', en: 'Gentle descent' },
-  { max: 3, color: '#C9D3DF', es: 'Llano', en: 'Flat' },
-  { max: 6, color: '#F5C542', es: 'Subida suave', en: 'Gentle climb' },
-  { max: 9, color: '#F08A24', es: 'Subida', en: 'Climb' },
-  { max: 12, color: '#D93A2B', es: 'Dura', en: 'Hard' },
-  { max: Infinity, color: '#7A1A1A', es: 'Muy dura', en: 'Very hard' },
+  { max: -2, color: '#A9BACD', es: 'Bajada', en: 'Descent' },
+  { max: 2, color: '#C6D2DF', es: 'Llano', en: 'Flat' },
+  { max: 4, color: '#F6D55C', es: 'Subida suave (2-4 %)', en: 'Gentle climb (2-4%)' },
+  { max: 7, color: '#F2A03D', es: 'Subida (4-7 %)', en: 'Climb (4-7%)' },
+  { max: 10, color: '#E4572E', es: 'Dura (7-10 %)', en: 'Hard (7-10%)' },
+  { max: 12, color: '#B71C2C', es: 'Muy dura (10-12 %)', en: 'Very hard (10-12%)' },
+  { max: 15, color: '#7A0F24', es: 'Durísima (12-15 %)', en: 'Brutal (12-15%)' },
+  { max: Infinity, color: '#2A0A12', es: 'Extrema (+15 %)', en: 'Extreme (15%+)' },
 ];
+export const FLAT_BAND = 1;
 const THRESHOLDS = BANDS.slice(0, -1).map((b) => b.max);
 
 export function bandIndex(grade) {
@@ -98,7 +102,8 @@ export function computeProfileSegments(waypoints, { visibleKm = null } = {}) {
   const viewMin = (viewKm * 1000) / 120;
 
   let cuts = simplify(samples, tolerance);
-  const minLenFor = (g) => Math.max(viewMin, Math.abs(g) < 3 ? 500 : 200);
+  // Tramos de subida de 250 m como mínimo (más si se ve mucha distancia); llano, 500 m.
+  const minLenFor = (g) => Math.max(viewMin, Math.abs(g) < 2 ? 500 : 250);
 
   // Unir tramos demasiado cortos con el vecino de pendiente más parecida.
   let changed = true;

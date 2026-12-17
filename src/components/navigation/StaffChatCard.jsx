@@ -95,7 +95,7 @@ function useStaffConversation(deviceId, raceKey) {
   return { messages, pending, quick, member, online, send };
 }
 
-function HoldToTalk({ en, onRecorded }) {
+export function HoldToTalk({ en, onRecorded }) {
   const [state, setState] = useState("idle");
   const [secs, setSecs] = useState(0);
   const [error, setError] = useState("");

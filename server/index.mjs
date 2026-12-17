@@ -6,13 +6,14 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { handleLocation4RaceFunction } from './location4race.mjs';
 import { handleRoutePlannerFunction } from './routePlanner.mjs';
-import { canManageRunners, handleTeamRunnersFunction, userCanManageDevice } from './teamRunners.mjs';
+import { canManageRunners, handleTeamRunnersFunction, teamsForUser, userCanManageDevice } from './teamRunners.mjs';
 import { TraccarLive } from './liveTraccar.mjs';
 import { ActiveRoutes, SseHub, allowedTeamIds, buildLookups, filterForUser, historyRecord, mapRunner, telemetryNumber } from './liveRunners.mjs';
 import { RunnerHistory } from './runnerHistory.mjs';
 import { ActivityStore, CURVE_DURATIONS, downsample, withTrainingLoad } from './activities.mjs';
 import { DEVICE_ID, SensorControl } from './sensorControl.mjs';
-import { DIRECTOR_QUICK, STAFF_QUICK, StaffChatStore, publicMessage, raceKeyOf, streamAudio } from './staffChat.mjs';
+import { DIRECTOR_QUICK, STAFF_QUICK, raceKeyOf, streamAudio } from './staffChat.mjs';
+import { RaceChatStore } from './raceChat.mjs';
 import { RaceStore } from './raceMode.mjs';
 import { createRaceApi } from './raceApi.mjs';
 import { SESSION_FIELDS, activeSession, checkSession, closeSession, openSession } from './sessions.mjs';
@@ -30,7 +31,8 @@ const dataDir = path.join(root, 'data');
 const dbFile = path.join(dataDir, 'db.json');
 const sensorControl = new SensorControl({ file: path.join(dataDir, 'sensor-control.json') });
 // Conversaciones dirección ↔ staff (Location4Race), con su histórico por carrera.
-const staffChat = new StaffChatStore({ file: path.join(dataDir, 'staff-chat.json'), audioDir: path.join(dataDir, 'staff-audio') });
+// Chat de carrera: una sala por equipo y track con la dirección y todo el staff.
+const raceChat = new RaceChatStore({ file: path.join(dataDir, 'race-chat.json'), audioDir: path.join(dataDir, 'staff-audio') });
 const raceStore = new RaceStore({ file: path.join(dataDir, 'races.json'), audioDir: path.join(dataDir, 'race-audio') });
 const entities = ['AppConfig', 'GpsDevice', 'GpxTrack', 'LiveLocation', 'Poi', 'PoiType', 'Runner', 'RunnerLocation', 'Team', 'User'];
 const port = Number(process.env.PORT || 3001);
@@ -211,6 +213,15 @@ function isKnownL4RDevice(deviceId) {
 function staffMemberFor(db, deviceId) {
   const same = (v) => String(v || '').trim().toUpperCase() === deviceId;
   return (db.Runner || []).find((r) => r.member_type === 'staff' && same(r.device_id) && r.is_active !== false) || null;
+}
+
+// Equipos cuyo chat de carrera ve este usuario: los pedidos (si tiene acceso) o,
+// si no se piden, los suyos que tienen staff.
+function raceChatTeams(db, user, requested) {
+  const allowed = new Set(teamsForUser(db, user).map((t) => t.id));
+  const asked = (Array.isArray(requested) ? requested : []).map(String).filter((id) => allowed.has(id));
+  if (asked.length) return [...new Set(asked)].slice(0, 10);
+  return [...new Set((db.Runner || []).filter((r) => r.member_type === 'staff' && r.is_active !== false && allowed.has(r.team_id)).map((r) => r.team_id))].slice(0, 10);
 }
 
 // ---- Modo carrera (organizador, equipos con código y mensajes) ----------------
@@ -552,30 +563,66 @@ async function functionsApi(req, res, user, name) {
     }
   }
 
+  if (name === 'raceChat') {
+    // Chat de carrera de la dirección: una sala por equipo y track con todo el staff.
+    const input = await body(req);
+    const chatDb = readDb();
+    const raceKey = raceKeyOf(input.race_key) || 'general';
+    const teamIds = raceChatTeams(chatDb, user, input.team_ids);
+    if (!teamIds.length) return json(res, 200, { teams: [], quick: DIRECTOR_QUICK, messages: [], summary: { unread: 0, last: null }, now: Date.now() });
+    if (input.action === 'summary') {
+      const rooms = teamIds.map((t) => raceChat.room(t, raceKey)).filter(Boolean);
+      return json(res, 200, { summary: raceChat.summary(rooms), now: Date.now() });
+    }
+    if (input.action === 'send') {
+      const sent = teamIds.map((t) => {
+        const room = raceChat.touch(t, raceKey);
+        return raceChat.forDirector(raceChat.send(room, {
+          sender: 'director', author: user.full_name || user.email, kind: input.kind, text: input.text,
+          audioBase64: input.audio_base64 || null, audioMime: input.audio_mime, audioDuration: input.audio_duration,
+        }), room);
+      });
+      return json(res, 200, { message: sent[0], messages: sent });
+    }
+    const rooms = teamIds.map((t) => raceChat.touch(t, raceKey));
+    if (input.read) raceChat.markDirector(rooms, input.read);
+    const sinceMs = Number(input.since) || 0;
+    const messages = rooms.flatMap((room) => raceChat.list(room, { sinceMs }).map((m) => raceChat.forDirector(m, room)))
+      .sort((a, b) => a.created_at.localeCompare(b.created_at));
+    const teams = teamIds.map((id) => ({ id, name: (chatDb.Team || []).find((t) => t.id === id)?.name || '' }));
+    return json(res, 200, { teams, race_key: raceKey, quick: DIRECTOR_QUICK, messages, summary: raceChat.summary(rooms), now: Date.now() });
+  }
   if (name === 'staffChat') {
-    // Ventana de mensajes con un miembro del staff (dirección del equipo).
+    // Versiones anteriores de Track4Race (ventana por persona): ahora es el chat
+    // de carrera del equipo de esa persona.
     const input = await body(req);
     const chatDb = readDb();
     if (input.action === 'summary') {
-      const ids = (Array.isArray(input.deviceIds) ? input.deviceIds : []).map((id) => String(id || '').trim().toUpperCase())
-        .filter((id) => DEVICE_ID.test(id) && staffMemberFor(chatDb, id) && userCanManageDevice(chatDb, user, id)).slice(0, 50);
-      return json(res, 200, { summary: staffChat.summary(ids), quick: DIRECTOR_QUICK });
+      const out = {};
+      for (const raw of (Array.isArray(input.deviceIds) ? input.deviceIds : []).slice(0, 50)) {
+        const id = String(raw || '').trim().toUpperCase();
+        const member = DEVICE_ID.test(id) ? staffMemberFor(chatDb, id) : null;
+        if (!member || !userCanManageDevice(chatDb, user, id)) continue;
+        const room = raceChat.currentRoom(member.team_id, { recentOnly: true });
+        out[id] = { ...raceChat.summary(room ? [room] : []), race_key: room?.race_key || '' };
+      }
+      return json(res, 200, { summary: out, quick: DIRECTOR_QUICK });
     }
     const deviceId = String(input.deviceId || '').trim().toUpperCase();
     const member = DEVICE_ID.test(deviceId) ? staffMemberFor(chatDb, deviceId) : null;
     if (!member) return json(res, 404, { error: 'Este dispositivo no es de un miembro del staff' });
     if (!userCanManageDevice(chatDb, user, deviceId)) return json(res, 403, { error: 'Solo administradores o el equipo de este miembro del staff' });
+    const room = raceChat.touch(member.team_id, input.race_key);
     if (input.action === 'send') {
-      const message = staffChat.send(deviceId, {
-        from: 'director', author: user.full_name || user.email, kind: input.kind, text: input.text, raceKey: input.race_key,
+      const message = raceChat.send(room, {
+        sender: 'director', author: user.full_name || user.email, kind: input.kind, text: input.text,
         audioBase64: input.audio_base64 || null, audioMime: input.audio_mime, audioDuration: input.audio_duration,
       });
-      return json(res, 200, { message: publicMessage(message) });
+      return json(res, 200, { message: raceChat.forDirector(message, room) });
     }
-    if (input.read) staffChat.mark(deviceId, input.read, 'read_at', 'director');
-    const raceKey = raceKeyOf(input.race_key);
-    const messages = staffChat.list(deviceId, { raceKey: input.all ? '' : raceKey, sinceMs: Number(input.since) || 0 });
-    return json(res, 200, { member: { id: member.id, name: member.name, role: member.staff_role || '', device_id: deviceId }, race_key: raceKey, quick: DIRECTOR_QUICK, messages: messages.map(publicMessage), now: Date.now() });
+    if (input.read) raceChat.markDirector([room], input.read);
+    const messages = raceChat.list(room, { sinceMs: Number(input.since) || 0 }).map((m) => raceChat.forDirector(m, room));
+    return json(res, 200, { member: { id: member.id, name: member.name, role: member.staff_role || '', device_id: deviceId }, race_key: room.race_key, quick: DIRECTOR_QUICK, messages, now: Date.now() });
   }
   if (name === 'sensorControl') {
     // Panel de Track4Race: ver y mandar órdenes a los sensores de un iPhone.
@@ -740,12 +787,14 @@ const server = http.createServer(async (req, res) => {
         const rider = (readDb().Runner || []).find((r) => same(r.device_id) && r.is_active !== false);
         return json(res, 200, { staff: false, registered: true, name: rider?.name || '', messages: [] });
       }
-      if (input.delivered) staffChat.mark(deviceId, input.delivered, 'delivered_at', 'staff');
-      if (input.read) staffChat.mark(deviceId, input.read, 'read_at', 'staff');
+      // Chat de carrera del equipo: la sala en curso (o la última que hubo).
+      const recent = raceChat.currentRoom(member.team_id, { recentOnly: true });
+      const room = recent || raceChat.currentRoom(member.team_id);
+      if (input.delivered) raceChat.markDevice(room, deviceId, input.delivered, 'delivered');
+      if (input.read) raceChat.markDevice(room, deviceId, input.read, 'read');
       const sinceMs = Number(input.since) || 0;
-      const raceKey = staffChat.currentRaceKey(deviceId);
-      const messages = sinceMs ? staffChat.list(deviceId, { sinceMs }) : staffChat.list(deviceId, { raceKey, limit: raceKey ? 500 : 50 });
-      return json(res, 200, { staff: true, name: member.name, role: member.staff_role || '', race_key: raceKey, quick: STAFF_QUICK, messages: messages.map(publicMessage), now: Date.now() });
+      const messages = raceChat.list(room, { sinceMs, limit: recent ? 500 : 50 }).map((m) => raceChat.forDevice(m, deviceId, room));
+      return json(res, 200, { staff: true, name: member.name, role: member.staff_role || '', race_key: room?.race_key || '', quick: STAFF_QUICK, messages, now: Date.now() });
     }
     if (url.pathname === '/api/l4r/messages/send' && req.method === 'POST') {
       const input = await body(req);
@@ -753,24 +802,30 @@ const server = http.createServer(async (req, res) => {
       if (!isKnownL4RDevice(deviceId)) return json(res, 404, { error: 'Dispositivo no autorizado' });
       const member = staffMemberFor(readDb(), deviceId);
       if (!member) return json(res, 403, { error: 'Este dispositivo no es de un miembro del staff' });
-      // Texto, respuesta rápida o mensaje de voz (audio en base64, como desde Track4Race).
-      const message = staffChat.send(deviceId, {
-        from: 'staff', author: member.name, kind: input.kind, text: input.text,
+      // Texto, respuesta rápida o mensaje de voz, al chat de carrera de su equipo.
+      const room = raceChat.currentRoom(member.team_id, { recentOnly: true }) || raceChat.room(member.team_id, 'general', true);
+      const message = raceChat.send(room, {
+        sender: 'staff', deviceId, author: member.name, role: member.staff_role || '', kind: input.kind, text: input.text,
         audioBase64: input.audio_base64 || null, audioMime: input.audio_mime, audioDuration: input.audio_duration,
       });
-      return json(res, 200, { message: publicMessage(message) });
+      return json(res, 200, { message: raceChat.forDevice(message, deviceId, room) });
     }
-    const staffAudio = url.pathname.match(/^\/api\/(l4r\/messages|staff-chat)\/audio\/([0-9a-f-]{36})$/);
+    const staffAudio = url.pathname.match(/^\/api\/(l4r\/messages|staff-chat|race-chat)\/audio\/([0-9a-f-]{36})$/);
     if (staffAudio && req.method === 'GET') {
-      const deviceId = String(url.searchParams.get('device') || '').trim().toUpperCase();
+      const found = raceChat.find(staffAudio[2]);
+      if (!found) return json(res, 404, { error: 'Audio no encontrado' });
       if (staffAudio[1] === 'l4r/messages') {
-        if (!isKnownL4RDevice(deviceId)) return json(res, 404, { error: 'Dispositivo no autorizado' });
+        // Un miembro del staff oye los audios del chat de su equipo.
+        const deviceId = String(url.searchParams.get('device') || '').trim().toUpperCase();
+        const member = isKnownL4RDevice(deviceId) ? staffMemberFor(readDb(), deviceId) : null;
+        if (!member || member.team_id !== found.room.team_id) return json(res, 403, { error: 'Sin acceso a este chat' });
       } else {
         const viewer = session(req) || sessionFromToken(url.searchParams.get('access_token'));
-        if (!viewer || !userCanManageDevice(readDb(), viewer, deviceId)) return json(res, 403, { error: 'Sin acceso a esta conversación' });
+        const teams = viewer ? new Set(teamsForUser(readDb(), viewer).map((t) => t.id)) : new Set();
+        if (!viewer || !teams.has(found.room.team_id)) return json(res, 403, { error: 'Sin acceso a este chat' });
       }
-      const message = staffChat.message(deviceId, staffAudio[2]);
-      const file = message ? staffChat.audioPath(message) : null;
+      const { message } = found;
+      const file = raceChat.audioPath(message);
       if (!file || !fs.existsSync(file)) return json(res, 404, { error: 'Audio no encontrado' });
       return streamAudio(req, res, file, message.audio.mime);
     }

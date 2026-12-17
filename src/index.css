@@ -85,9 +85,11 @@ body {
 
 /* Alto del perfil de altimetría (lo usan también Street View, el muñequito y
    la lluvia para colocarse justo encima). */
-:root { --t4r-profile-h: clamp(180px, 36vh, 400px); }
-@media (max-width: 640px) { :root { --t4r-profile-h: clamp(130px, 27vh, 240px); } }
-@media (max-height: 500px) and (orientation: landscape) { :root { --t4r-profile-h: clamp(110px, 34vh, 160px); } }
+/* Zona del perfil sobre el mapa: baja, para que Selección y el zoom queden
+   pegados al borde superior del relieve y el mapa se vea más. */
+:root { --t4r-profile-h: clamp(120px, 20vh, 190px); }
+@media (max-width: 640px) { :root { --t4r-profile-h: clamp(100px, 17vh, 150px); } }
+@media (max-height: 500px) and (orientation: landscape) { :root { --t4r-profile-h: clamp(90px, 26vh, 120px); } }
 
 .navigation-elevation-profile {
   /* Dentro de la columna del mapa: ocupa exactamente su ancho, sin cálculos

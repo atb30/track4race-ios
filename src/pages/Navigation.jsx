@@ -5,7 +5,7 @@ import { useLiveRunners } from "@/lib/useLiveRunners";
 import { getWeatherData } from "@/functions/getWeatherData";
 import { getGoogleMapsApiKey } from "@/functions/getGoogleMapsApiKey";
 import { getStreetViewMetadata } from "@/functions/getStreetViewMetadata";
-import { MapPin, Mountain, Navigation as NavIcon, Route, ChevronDown, Maximize, Minimize, Milestone, BarChart3, Lock, Users, Settings, Compass, LocateFixed, Layers, Check, ChevronRight, Send, Plus, Minus, ArrowRight, RotateCcw, RotateCw, Wind, ArrowBigUp, X, CloudRain, Flag, LogOut } from "lucide-react";
+import { MapPin, Mountain, Navigation as NavIcon, Route, ChevronDown, Maximize, Minimize, Milestone, BarChart3, Lock, Users, Settings, Compass, LocateFixed, Layers, Check, ChevronRight, Send, Plus, Minus, ArrowRight, RotateCcw, RotateCw, Wind, ArrowBigUp, X, CloudRain, Flag, LogOut, MessageSquare } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import {
   DropdownMenu,
@@ -21,7 +21,9 @@ import MapView from "../components/navigation/MapView";
 import VectorMapView from "../components/navigation/VectorMapView";
 import DraggablePanel from "../components/navigation/DraggablePanel";
 import RunnerFloatingCard from "../components/navigation/RunnerFloatingCard";
-import StaffChatCard, { fetchStaffSummary, staffRaceKey, staffTone } from "../components/navigation/StaffChatCard";
+import { staffRaceKey, staffTone } from "../components/navigation/StaffChatCard";
+import RaceChatCard, { fetchRaceChatSummary } from "../components/navigation/RaceChatCard";
+import { computeGaps, formatGap, formatRaceTime, recordProgress } from "../components/navigation/raceGaps.mjs";
 import ElevationProfile from "../components/navigation/ElevationProfile";
 import ElevationSegmentViewer from "../components/navigation/ElevationSegmentViewer";
 import WeatherPanel from "../components/navigation/WeatherPanel";
@@ -450,6 +452,30 @@ function NavigationPages({ items, renderItem }) {
   return <>{items.map((item, index) => <React.Fragment key={item.id || index}>{renderItem(item)}</React.Fragment>)}</>;
 }
 
+// Tiempo de carrera (primera del equipo, va contando) o diferencia con ella.
+function RaceGapBadge({ gap, language }) {
+  const [, tick] = useState(0);
+  useEffect(() => {
+    if (!gap?.leader || !gap.start) return undefined;
+    const timer = window.setInterval(() => tick((n) => n + 1), 1000);
+    return () => window.clearInterval(timer);
+  }, [gap?.leader, gap?.start]);
+  if (!gap) return null;
+  if (gap.leader) {
+    if (!gap.start) return null;
+    return (
+      <span className="shrink-0 rounded bg-[#0F3D7A] px-1.5 text-[11px] font-bold tabular-nums text-white" title={language === 'en' ? 'Race time' : 'Tiempo de carrera'}>
+        {formatRaceTime(Date.now() - gap.start)}
+      </span>
+    );
+  }
+  return (
+    <span className="shrink-0 text-[11px] font-bold tabular-nums text-[#B42318]" title={gap.estimated ? (language === 'en' ? 'Estimated from speed' : 'Estimado por la velocidad') : (language === 'en' ? 'Behind the first of the team' : 'Respecto a la primera del equipo')}>
+      {gap.estimated ? '≈' : ''}{formatGap(gap.gapMs)}
+    </span>
+  );
+}
+
 export default function Navigation() {
   // Keep the shell synced with the real visible viewport (including iPad
   // rotation and Safari/Capacitor safe-area changes).
@@ -610,10 +636,9 @@ export default function Navigation() {
   const openRunnerCard = useCallback((id) => setOpenRunnerCards((ids) => (ids.includes(id) ? ids : [...ids, id])), []);
   const closeRunnerCard = useCallback((id) => setOpenRunnerCards((ids) => ids.filter((x) => x !== id)), []);
   // Ventanas de mensajes con el staff abiertas (ids) y resumen de sus conversaciones.
-  const [openStaffCards, setOpenStaffCards] = useState([]);
-  const openStaffCard = useCallback((id) => setOpenStaffCards((ids) => (ids.includes(id) ? ids : [...ids, id])), []);
-  const closeStaffCard = useCallback((id) => setOpenStaffCards((ids) => ids.filter((x) => x !== id)), []);
-  const [staffSummary, setStaffSummary] = useState({});
+  // Chat de carrera: una sola conversación por track con todo el staff.
+  const [raceChatOpen, setRaceChatOpen] = useState(false);
+  const [raceChatSummary, setRaceChatSummary] = useState({ unread: 0, last: null });
   // Reparto del alto del panel lateral entre corredores y POIs (0,15–0,85).
   const [listsSplit, setListsSplit] = useState(() => {
     try { const v = Number(localStorage.getItem('track4race:lists-split')); return v >= 0.15 && v <= 0.85 ? v : 0.5; } catch { return 0.5; }
@@ -2117,26 +2142,71 @@ export default function Navigation() {
       .sort((a, b) => String(a.user_name || a.device_name).localeCompare(String(b.user_name || b.device_name)));
   }, [runners, runnersOnTrack]);
   const staffRaceKeyValue = staffRaceKey(activeTrack);
-  const staffDeviceKey = staffMembers.map((m) => String(m.device_imei || '').toUpperCase()).sort().join(',');
+  // Tiempos: la primera de cada equipo con su tiempo de carrera y las demás con
+  // lo que llevan respecto a ella. El paso por cada punto se guarda en el
+  // dispositivo para no perderlo al recargar.
+  const progressKey = activeTrack?.id ? `track4race:progress:${activeTrack.id}` : null;
+  const progressRef = useRef({ key: null, data: {}, savedAt: 0 });
+  const riderGaps = useMemo(() => {
+    const store = progressRef.current;
+    if (!progressKey) return new Map();
+    if (store.key !== progressKey) {
+      let data = {};
+      try { data = JSON.parse(localStorage.getItem(progressKey) || '{}') || {}; } catch { data = {}; }
+      Object.assign(store, { key: progressKey, data, savedAt: 0 });
+    }
+    store.data = recordProgress(store.data, ridersOnTrack);
+    if (Date.now() - store.savedAt > 15000) {
+      store.savedAt = Date.now();
+      try { localStorage.setItem(progressKey, JSON.stringify(store.data)); } catch { /* sin espacio */ }
+    }
+    return computeGaps(ridersOnTrack, store.data);
+  }, [ridersOnTrack, progressKey]);
+
+  // POIs al momento: si otro miembro añade o cambia un POI del track, aparece
+  // aquí en unos segundos sin recargar (se pregunta al servidor cada 8 s).
+  const poiSignature = (list) => (list || []).map((p) => `${p.id}:${p.updated_date || ''}:${p.distance_from_start || 0}:${p.name || ''}:${p.poi_type_id || ''}`).sort().join('|');
+  const poisRef = useRef(pois);
+  poisRef.current = pois;
+  useEffect(() => {
+    if (!activeTrack?.id || !user || user.role === 'race_guest' || !isNetworkOnline) return undefined;
+    let cancelled = false;
+    const refreshPois = async () => {
+      if (document.hidden) return;
+      try {
+        const fresh = await Poi.list();
+        if (cancelled || !Array.isArray(fresh)) return;
+        if (poiSignature(fresh) !== poiSignature(poisRef.current)) {
+          setPois(fresh);
+          invalidateStaticCache();
+        }
+      } catch { /* sin cobertura: se queda lo que hay */ }
+    };
+    const timer = window.setInterval(refreshPois, 8000);
+    return () => { cancelled = true; window.clearInterval(timer); };
+  }, [activeTrack?.id, user, isNetworkOnline]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  // Equipos del staff que se ve (para la sala del chat de carrera).
+  const staffTeamKey = [...new Set(staffMembers.map((m) => m.team_id).filter((id) => id && id !== 'unassigned'))].sort().join(',');
+  const staffTeamIds = useMemo(() => (staffTeamKey ? staffTeamKey.split(',') : []), [staffTeamKey]);
   const staffUnreadRef = useRef(0);
   useEffect(() => {
-    if (!staffDeviceKey) { setStaffSummary({}); return undefined; }
+    if (!staffRaceKeyValue) { setRaceChatSummary({ unread: 0, last: null }); return undefined; }
     let cancelled = false;
     const load = async () => {
       try {
-        const data = await fetchStaffSummary(staffDeviceKey.split(','));
+        const data = await fetchRaceChatSummary(staffRaceKeyValue, staffTeamIds);
         if (cancelled) return;
-        const summary = data.summary || {};
-        const unread = Object.values(summary).reduce((n, s) => n + (s.unread || 0), 0);
-        if (unread > staffUnreadRef.current) staffTone();
-        staffUnreadRef.current = unread;
-        setStaffSummary(summary);
+        const summary = data.summary || { unread: 0, last: null };
+        if (summary.unread > staffUnreadRef.current) staffTone();
+        staffUnreadRef.current = summary.unread || 0;
+        setRaceChatSummary(summary);
       } catch { /* sin cobertura: se queda lo último */ }
     };
     load();
     const timer = window.setInterval(load, 5000);
     return () => { cancelled = true; window.clearInterval(timer); };
-  }, [staffDeviceKey]);
+  }, [staffRaceKeyValue, staffTeamIds]);
 
 
 
@@ -2979,10 +3049,9 @@ export default function Navigation() {
             return runner ? <RunnerFloatingCard key={`card-${id}`} runner={runner} index={index} language={language} onClose={() => closeRunnerCard(id)} /> : null;
           })}
           {/* Ventanas de mensajes con el staff */}
-          {openStaffCards.map((id, index) => {
-            const member = staffMembers.find((m) => m.id === id);
-            return member ? <StaffChatCard key={`staff-card-${id}`} member={member} raceKey={staffRaceKeyValue} index={index} language={language} onClose={() => closeStaffCard(id)} /> : null;
-          })}
+          {raceChatOpen && staffRaceKeyValue && (
+            <RaceChatCard raceKey={staffRaceKeyValue} teamIds={staffTeamIds} staffCount={staffMembers.length} title={activeTrack?.name} language={language} onClose={() => setRaceChatOpen(false)} />
+          )}
 
           {/* Elevation Profile - RESPONSIVE HEIGHT */}
           {showElevationProfile && (
@@ -3056,39 +3125,59 @@ export default function Navigation() {
             {/* Staff: apartado propio, encima de los corredores. Al tocar a alguien se abre su ventana de mensajes. */}
             {staffMembers.length > 0 && (
               <div className="flex flex-none flex-col min-h-0 border-b border-slate-300" style={{ maxHeight: staffCollapsed ? undefined : '35%' }}>
-                <div className="bg-[#FFF1F0] p-1 sm:p-2">
+                <div className="flex items-center gap-1.5 bg-[#FFF1F0] p-1 sm:p-2">
                   <button
                     type="button"
                     onClick={toggleStaffCollapsed}
                     aria-expanded={!staffCollapsed}
-                    className="flex min-h-[32px] w-full items-center gap-2 text-left text-xs font-semibold uppercase tracking-wider text-[#B42318]"
+                    className="flex min-h-[32px] min-w-0 flex-1 items-center gap-2 text-left text-xs font-semibold uppercase tracking-wider text-[#B42318]"
                   >
-                    <ChevronRight className={`w-3 h-3 sm:w-4 sm:h-4 transition-transform ${staffCollapsed ? '' : 'rotate-90'}`}/>
+                    <ChevronRight className={`w-3 h-3 sm:w-4 sm:h-4 shrink-0 transition-transform ${staffCollapsed ? '' : 'rotate-90'}`}/>
                     Staff
                     <span className="rounded-full bg-white px-1.5 py-0.5 text-[10px] normal-case tracking-normal text-[#B42318]">{staffMembers.length}</span>
-                    {Object.values(staffSummary).some((x) => x.unread) && <span className="rounded-full bg-[#B42318] px-1.5 py-0.5 text-[10px] normal-case tracking-normal text-white">{Object.values(staffSummary).reduce((n, x) => n + (x.unread || 0), 0)} {language === 'en' ? 'new' : 'nuevos'}</span>}
+                  </button>
+                  {/* Chat de carrera: un solo chat del track con todo el staff */}
+                  <button
+                    type="button"
+                    onClick={() => setRaceChatOpen((open) => !open)}
+                    className={`flex shrink-0 items-center gap-1.5 rounded-full px-3 py-1.5 text-[11px] font-bold shadow-sm ${raceChatOpen ? 'bg-[#7A1A12] text-white' : 'bg-[#B42318] text-white hover:bg-[#9B1C12]'}`}
+                  >
+                    <MessageSquare className="h-3.5 w-3.5" />
+                    {language === 'en' ? 'Race chat' : 'Chat de carrera'}
+                    {raceChatSummary.unread > 0 && <span className="rounded-full bg-white px-1.5 text-[10px] text-[#B42318]">{raceChatSummary.unread}</span>}
                   </button>
                 </div>
                 {!staffCollapsed && (
                   <div className="divide-y divide-slate-200 min-h-0 overflow-y-auto overscroll-contain bg-[#FFF8F7]" style={{ WebkitOverflowScrolling: 'touch', touchAction: 'pan-y' }}>
                     {staffMembers.map((member) => {
-                        const info = staffSummary[String(member.device_imei || '').toUpperCase()] || {};
                         const age = member.position_age_seconds;
+                        const onRoute = Number.isFinite(member.distanceOnTrack);
+                        const located = Number.isFinite(Number(member.latitude)) && Number.isFinite(Number(member.longitude));
                         return (
-                          <div key={`staff-${member.id}`} onClick={() => openStaffCard(member.id)} title={language === 'en' ? 'Tap to message' : 'Toca para enviarle un mensaje'} className="t4r-runner-row cursor-pointer px-2.5 py-1.5 hover:bg-[#FDECEC]">
+                          <div
+                            key={`staff-${member.id}`}
+                            onClick={() => { if (located) setSelectedPoint({ lat: Number(member.latitude), lng: Number(member.longitude), runner: member }); }}
+                            title={language === 'en' ? 'Tap to see where they are' : 'Toca para ver dónde está'}
+                            className={`t4r-runner-row px-2.5 py-1.5 ${located ? 'cursor-pointer hover:bg-[#FDECEC]' : ''}`}
+                          >
+                            {/* Nombre · km de la ruta · km a meta */}
                             <div className="flex items-center gap-2 min-w-0">
                               <span className="h-2.5 w-2.5 shrink-0 rounded-full bg-[#B42318]" />
                               <span className="min-w-0 flex-1 truncate text-[13px] font-semibold text-[#111827]">{member.user_name || member.device_name}</span>
+                              {onRoute ? (
+                                <span className="shrink-0 whitespace-nowrap text-[12px] font-bold tabular-nums text-[#111827]">
+                                  km {(member.distanceOnTrack / 1000).toFixed(1)}
+                                  <span className="ml-1 text-[11px] font-normal text-[#5B6474]">· {(member.distanceToFinish / 1000).toFixed(1)} {language === 'en' ? 'km to go' : 'km a meta'}</span>
+                                </span>
+                              ) : (
+                                <span className="shrink-0 text-[11px] text-[#5B6474]">{located ? (language === 'en' ? 'Off route' : 'Fuera de ruta') : (language === 'en' ? 'No position' : 'Sin posición')}</span>
+                              )}
+                            </div>
+                            <div className="mt-0.5 flex items-center gap-2 pl-[18px] min-w-0 text-[11px] text-[#5B6474]">
+                              <span className="min-w-0 flex-1 truncate">{member.staff_role || 'Staff'}</span>
                               <span className={`shrink-0 text-[10px] font-semibold ${age == null ? 'text-slate-400' : age < 30 ? 'text-green-600' : 'text-slate-500'}`}>
                                 {age == null ? (language === 'en' ? 'No signal' : 'Sin señal') : age < 30 ? (language === 'en' ? 'Live' : 'En directo') : age < 3600 ? `${Math.round(age / 60)} min` : `${Math.round(age / 3600)} h`}
                               </span>
-                              {info.unread > 0 && <span className="shrink-0 rounded-full bg-[#B42318] px-1.5 text-[11px] font-bold text-white">{info.unread}</span>}
-                            </div>
-                            <div className="mt-0.5 flex items-center gap-2 pl-[18px] min-w-0 text-[11px] text-[#5B6474]">
-                              <span className="min-w-0 flex-1 truncate">
-                                {info.last ? `${info.last.from === 'staff' ? '' : (language === 'en' ? 'You: ' : 'Tú: ')}${info.last.kind === 'voice' && !info.last.text ? (language === 'en' ? 'Voice message' : 'Mensaje de voz') : info.last.text}` : (member.staff_role || 'Staff')}
-                              </span>
-                              {Number.isFinite(member.distanceOnTrack) && <span className="shrink-0 tabular-nums">km {(member.distanceOnTrack / 1000).toFixed(1)}</span>}
                             </div>
                           </div>
                         );
@@ -3136,6 +3225,7 @@ export default function Navigation() {
                       <div className="flex items-center gap-2 min-w-0">
                         <span className="h-2.5 w-2.5 shrink-0 rounded-full" style={{ backgroundColor: runner.color || '#3b82f6' }} title={runner.team_name} />
                         <span className="min-w-0 flex-1 truncate text-[13px] font-semibold text-[#111827]" title={runner.device_name}>{runner.device_name}</span>
+                        <RaceGapBadge gap={riderGaps.get(runner.id)} language={language} />
                         <span className={`shrink-0 text-[10px] font-semibold ${runner.position_age_seconds == null ? 'text-slate-400' : runner.position_age_seconds < 20 ? 'text-green-600' : runner.position_age_seconds < 60 ? 'text-amber-600' : 'text-slate-500'}`}>
                           {runner.position_age_seconds == null ? (language === 'en' ? 'No signal' : 'Sin señal')
                             : runner.position_age_seconds < 20 ? (language === 'en' ? 'Live' : 'En directo')

@@ -380,12 +380,12 @@ export default function ElevationProfile({
   // se ve. Una etapa llana se ve llana (unos metros de desnivel no llenan el
   // gráfico) y un puerto sigue viéndose como puerto.
   const visibleKmForScale = Math.max(0.5, (domain?.[1] ?? totalDistance) - (domain?.[0] ?? 0));
-  const minVisibleRange = 100 + visibleKmForScale * 10;
+  const minVisibleRange = 50 + visibleKmForScale * 6;
   const yDomainMax = yDomainMin + Math.max(elevationRange + verticalPadding, minVisibleRange) + iconMargin * Math.max(0.3, Math.min(1, elevationRange / 300));
 
   // Altura del área de dibujo: alto real del gráfico menos los márgenes del
   // AreaChart { top: 35, bottom: 20 }.
-  const chartHeight = boxHeight - 35 - 20;
+  const chartHeight = boxHeight - 28 - 18;
 
   // Handlers for zoom and pan (existing)
   const handleZoom = (factor, center) => {
@@ -922,7 +922,7 @@ export default function ElevationProfile({
       )}
 
       <ResponsiveContainer width="100%" height="100%">
-        <AreaChart data={chartData} onClick={handleChartClick} margin={{ top: 35, right: 20, left: 0, bottom: 20 }}>
+        <AreaChart data={chartData} onClick={handleChartClick} margin={{ top: 28, right: 20, left: 0, bottom: 18 }}>
           <defs><linearGradient id="gradeGradient" x1="0" y1="0" x2="1" y2="0">{createDynamicGradient()}</linearGradient></defs>
           <XAxis
             dataKey="distance"

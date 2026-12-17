@@ -1,0 +1,165 @@
+import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { Check, CheckCheck, MessageSquare, Send, WifiOff, X } from "lucide-react";
+import { base44 } from "@/api/base44Client";
+import { API_BASE_URL } from "@/lib/api-base";
+import { VoicePlayer } from "@/components/race/RaceMessageViews";
+import DraggablePanel from "./DraggablePanel";
+import { HoldToTalk } from "./StaffChatCard";
+
+// Chat de carrera: una sola conversación por track con la dirección y todo el
+// staff del equipo (texto, mensajes rápidos y voz). Se guarda en el iPad para
+// seguir viéndola sin cobertura.
+
+const POLL_MS = 3000;
+const cacheKey = (raceKey) => `track4race:race-chat:${raceKey || "-"}`;
+const readCache = (key) => { try { return JSON.parse(localStorage.getItem(key) || "null"); } catch { return null; } };
+const writeCache = (key, value) => { try { localStorage.setItem(key, JSON.stringify(value)); } catch { /* sin almacenamiento */ } };
+const token = () => { try { return localStorage.getItem("mirat_access_token") || ""; } catch { return ""; } };
+
+const invoke = async (data) => (await base44.functions.invoke("raceChat", data)).data;
+export const fetchRaceChatSummary = (raceKey, teamIds) => invoke({ action: "summary", race_key: raceKey, team_ids: teamIds });
+
+function useRaceChat(raceKey, teamIds) {
+  const key = cacheKey(raceKey);
+  const cached = readCache(key);
+  const [messages, setMessages] = useState(cached?.messages || []);
+  const [pending, setPending] = useState(cached?.pending || []); // enviados sin cobertura
+  const [quick, setQuick] = useState(cached?.quick || []);
+  const [online, setOnline] = useState(true);
+  const pendingRef = useRef(pending);
+  pendingRef.current = pending;
+  const teamKey = (teamIds || []).join(",");
+
+  const refresh = useCallback(async () => {
+    try {
+      for (const item of pendingRef.current) {
+        await invoke({ action: "send", race_key: raceKey, team_ids: teamIds, kind: item.kind, text: item.text });
+        setPending((list) => list.filter((p) => p.localId !== item.localId));
+      }
+      const unread = messages.filter((m) => m.from === "staff" && !m.read_at).map((m) => m.id);
+      const data = await invoke({ race_key: raceKey, team_ids: teamIds, read: unread });
+      setMessages(data.messages || []); setQuick(data.quick || []); setOnline(true);
+    } catch {
+      setOnline(false);
+    }
+  }, [raceKey, teamKey, messages]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  useEffect(() => { writeCache(key, { messages, pending, quick }); }, [key, messages, pending, quick]);
+  const refreshRef = useRef(refresh);
+  refreshRef.current = refresh;
+  useEffect(() => {
+    refreshRef.current();
+    const timer = window.setInterval(() => refreshRef.current(), POLL_MS);
+    return () => window.clearInterval(timer);
+  }, [raceKey, teamKey]);
+
+  const send = useCallback(async (payload) => {
+    try {
+      const data = await invoke({ action: "send", race_key: raceKey, team_ids: teamIds, ...payload });
+      setMessages((list) => [...list, ...(data.messages || [data.message])]); setOnline(true);
+      return true;
+    } catch {
+      if (payload.audio_base64) return false; // la voz no se guarda para más tarde
+      setPending((list) => [...list, { localId: `${Date.now()}-${Math.random()}`, kind: payload.kind, text: payload.text, created_at: new Date().toISOString() }]);
+      setOnline(false);
+      return true;
+    }
+  }, [raceKey, teamKey]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  return { messages, pending, quick, online, send };
+}
+
+function Bubble({ message, en }) {
+  const mine = message.from === "director";
+  const time = new Date(message.created_at).toLocaleTimeString(en ? "en-GB" : "es-ES", { hour: "2-digit", minute: "2-digit" });
+  const audioSrc = message.audio ? `${API_BASE_URL}/api/race-chat/audio/${message.id}?access_token=${encodeURIComponent(token())}` : null;
+  return (
+    <div className={`flex ${mine ? "justify-end" : "justify-start"}`}>
+      <div className={`max-w-[85%] rounded-2xl px-3 py-2 text-[13px] leading-snug ${mine ? "rounded-br-md bg-[#0F3D7A] text-white" : "rounded-bl-md bg-white/10 text-white"} ${message.pendingSend ? "opacity-60" : ""}`}>
+        {message.author && (
+          <div className={`mb-0.5 text-[10px] font-semibold ${mine ? "text-sky-200" : "text-rose-200"}`}>
+            {message.author}{!mine && message.role ? ` · ${message.role}` : ""}
+          </div>
+        )}
+        {audioSrc && <VoicePlayer src={audioSrc} duration={message.audio.duration} color={mine ? "#2563EB" : "#B42318"} compact />}
+        {message.text && <div className={message.kind === "quick" ? "font-semibold" : ""}>{message.text}</div>}
+        <div className="mt-0.5 flex items-center justify-end gap-1 text-[10px] text-slate-300">
+          {time}
+          {mine && (message.pendingSend ? <span>· {en ? "not sent" : "sin enviar"}</span>
+            : message.read_at ? <span className="flex items-center gap-0.5 text-sky-300"><CheckCheck className="h-3 w-3" />{message.read_count > 1 ? message.read_count : ""}</span>
+            : message.delivered_at ? <CheckCheck className="h-3 w-3" aria-label={en ? "Delivered" : "Entregado"} />
+            : <Check className="h-3 w-3" aria-label={en ? "Sent" : "Enviado"} />)}
+        </div>
+      </div>
+    </div>
+  );
+}
+
+export default function RaceChatCard({ raceKey, teamIds, staffCount = 0, title, onClose, language = "es" }) {
+  const en = language === "en";
+  const { messages, pending, quick, online, send } = useRaceChat(raceKey, teamIds);
+  const [composer, setComposer] = useState(false);
+  const [text, setText] = useState("");
+  const listRef = useRef(null);
+  const all = useMemo(() => [...messages, ...pending.map((p) => ({ ...p, id: p.localId, from: "director", pendingSend: true }))], [messages, pending]);
+  useEffect(() => { listRef.current?.scrollTo({ top: listRef.current.scrollHeight }); }, [all.length, composer]);
+
+  const sendText = async (value, kind = "text") => {
+    const body = String(value || "").trim();
+    if (!body) return;
+    await send({ kind, text: body });
+    if (kind === "text") setText("");
+  };
+
+  return (
+    <DraggablePanel
+      storageKey="track4race:race-chat-card"
+      language={language}
+      panelClassName="z-[1004]"
+      defaultLayout={{ x: 12, y: 110, width: 360, scale: 1 }}
+    >
+      <div className="relative flex max-h-[70vh] flex-col overflow-hidden rounded-2xl bg-slate-900/95 text-white shadow-2xl ring-1 ring-white/10 backdrop-blur-md">
+        <span className="absolute inset-y-0 left-0 w-1.5 bg-[#B42318]" aria-hidden="true" />
+        <div className="flex items-center gap-2 pl-4 pr-1.5 pt-1.5 pb-1">
+          <MessageSquare className="h-4 w-4 shrink-0 text-rose-300" aria-hidden="true" />
+          <div className="min-w-0 flex-1">
+            <p className="truncate text-sm font-semibold leading-tight">{en ? "Race chat" : "Chat de carrera"}</p>
+            <p className="truncate text-[11px] text-slate-400">{title ? `${title} · ` : ""}{en ? `Staff: ${staffCount}` : `Staff: ${staffCount}`}</p>
+          </div>
+          {!online && <span className="flex items-center gap-1 text-[10px] text-amber-300"><WifiOff className="h-3 w-3" />{en ? "offline" : "sin cobertura"}</span>}
+          <button type="button" data-no-drag onClick={onClose} aria-label={en ? "Close" : "Cerrar"} className="rounded-full p-1 text-slate-400 hover:bg-white/10 hover:text-white">
+            <X className="h-4 w-4" />
+          </button>
+        </div>
+        <div ref={listRef} data-no-drag className="min-h-[90px] flex-1 space-y-1.5 overflow-y-auto px-3 py-2" style={{ maxHeight: composer ? 240 : 360 }}>
+          {all.length === 0
+            ? <p className="py-4 text-center text-[12px] text-slate-400">{en ? "No messages in this race yet." : "Aún no hay mensajes en esta carrera."}</p>
+            : all.map((m) => <Bubble key={m.id} message={m} en={en} />)}
+        </div>
+        {composer ? (
+          <div data-no-drag className="space-y-2 border-t border-white/10 px-3 py-2.5">
+            <HoldToTalk en={en} onRecorded={(r) => send({ audio_base64: r.base64, audio_mime: r.mime, audio_duration: r.duration, text: r.transcript || "" })} />
+            <div className="flex flex-wrap gap-1.5">
+              {quick.map((q) => (
+                <button key={q} type="button" onClick={() => sendText(q, "quick")} className="rounded-full bg-white/10 px-2.5 py-1 text-[12px] font-semibold text-white hover:bg-white/20">{q}</button>
+              ))}
+            </div>
+            <form className="flex items-center gap-1.5" onSubmit={(e) => { e.preventDefault(); sendText(text); }}>
+              <input value={text} onChange={(e) => setText(e.target.value)} maxLength={500} placeholder={en ? "Write to all the staff…" : "Escribe a todo el staff…"}
+                className="min-w-0 flex-1 rounded-full bg-white px-3 py-2 text-[13px] text-slate-900 outline-none" />
+              <button type="submit" disabled={!text.trim()} aria-label={en ? "Send" : "Enviar"} className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-[#0F3D7A] text-white disabled:opacity-40"><Send className="h-4 w-4" /></button>
+            </form>
+            <button type="button" onClick={() => setComposer(false)} className="w-full text-center text-[11px] text-slate-400">{en ? "Hide" : "Ocultar"}</button>
+          </div>
+        ) : (
+          <div className="flex justify-end px-3 pb-3 pt-1">
+            <button type="button" data-no-drag onClick={() => setComposer(true)}
+              className="flex items-center gap-2 rounded-full bg-[#B42318] px-4 py-2.5 text-[13px] font-bold text-white shadow-lg hover:bg-[#9B1C12]">
+              <MessageSquare className="h-4 w-4" />{en ? "Message" : "Mensaje"}
+            </button>
+          </div>
+        )}
+      </div>
+    </DraggablePanel>
+  );
+}

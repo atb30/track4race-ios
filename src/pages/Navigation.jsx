@@ -1603,21 +1603,16 @@ export default function Navigation() {
   const selectedRangeSegments = useMemo(() => calculateSelectedRangeSegments(), [calculateSelectedRangeSegments]);
 
   // Handler for segment selection from elevation profile
+  // Tramo marcado en el perfil (mantener pulsado y arrastrar). null = quitarlo.
   const handleSegmentSelection = useCallback((startKm, endKm) => {
-    console.log(`📍 Segment selected: ${startKm.toFixed(2)}km to ${endKm.toFixed(2)}km`);
+    if (startKm === null || endKm === null) {
+      setSelectedSegmentRange(null);
+      setElevationSegmentView((view) => (view === 'selection' ? 'full' : view));
+      return;
+    }
     setSelectedSegmentRange({ startKm, endKm });
     setElevationSegmentView('selection'); // Special view for selection
   }, []);
-
-  // Clear selection when exiting selection mode
-  useEffect(() => {
-    if (!selectionMode) {
-      setSelectedSegmentRange(null);
-      if (elevationSegmentView === 'selection') {
-        setElevationSegmentView('full');
-      }
-    }
-  }, [selectionMode, elevationSegmentView]);
 
   // Función para entrar en pantalla completa nativa con compatibilidad Safari
   const enterNativeFullscreen = async () => {
@@ -3003,6 +2998,7 @@ export default function Navigation() {
               <VectorMapView
                 key={`vector-${activeTrack.id}`}
                 gpxTrack={activeTrack}
+                selectionRange={selectedSegmentRange}
                 currentPosition={mapPosition}
                 speedKmh={currentSpeed}
                 pois={showPois ? pois.filter((p) => !p.gpx_track_id || p.gpx_track_id === activeTrack?.id) : []}
@@ -3039,6 +3035,7 @@ export default function Navigation() {
           >
             <MapView
               gpxTrack={activeTrack}
+              selectionRange={selectedSegmentRange}
               currentPosition={mapPosition}
               pois={showPois ? pois.filter((p) => !p.gpx_track_id || p.gpx_track_id === activeTrack?.id) : []}
               poiTypes={poiTypes}
@@ -3108,21 +3105,13 @@ export default function Navigation() {
           {/* Elevation Profile - RESPONSIVE HEIGHT */}
           {showElevationProfile && (
             <div className="navigation-elevation-profile absolute left-0 w-full h-28 sm:h-40 pointer-events-none z-[1001]">
-              <div className="absolute top-2 left-2 pointer-events-auto z-10 flex items-center gap-1.5">
-                <Button variant={selectionMode ? "default" : "outline"} size="sm" onClick={() => setSelectionMode(!selectionMode)}
-                  className={`flex items-center gap-2 shadow-lg ${selectionMode ? 'bg-blue-600 hover:bg-blue-700 text-white' : 'bg-white/90 backdrop-blur-sm text-slate-700 hover:bg-white border-slate-200'}`}
-                  title={selectionMode ? "Salir del modo selección" : "Activar modo selección"}>
-                  <LocateFixed className="w-4 h-4" />
-                  <span className="text-xs">{selectionMode ? 'Selección ON' : 'Selección'}</span>
-                </Button>
-              </div>
               <div className="h-full w-full pointer-events-auto">
                 <ElevationProfile gpxTrack={activeTrack} currentPosition={currentPosition}
                   pois={showPois ? pois.filter(p => !p.gpx_track_id || p.gpx_track_id === activeTrack?.id) : []}
                   poiTypes={poiTypes} runners={showRunners ? runnersOnTrack : []}
-                  onPoiClick={selectionMode ? null : handlePoiClickFromProfile}
+                  onPoiClick={handlePoiClickFromProfile}
                   elevationSegments={elevationSegmentView === 'full' ? null : elevationSegments}
-                  selectionMode={selectionMode} onSegmentSelect={handleSegmentSelection} />
+                  selectedRange={selectedSegmentRange} onSegmentSelect={handleSegmentSelection} />
               </div>
             </div>
           )}

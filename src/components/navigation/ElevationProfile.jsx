@@ -210,10 +210,12 @@ export default function ElevationProfile({
   runners = [],
   onPoiClick,
   elevationSegments = null,
-  selectionMode = false,
+  selectionMode: _legacySelectionMode = false, // ya no se usa: se selecciona manteniendo pulsado
+  selectedRange = null, // tramo seleccionado { startKm, endKm }
   onSegmentSelect,
   colorMode = 'v2'
 }) {
+  const selectionMode = false;
   const { language } = useLanguage(); const en = language === 'en';
   const [clickedPoi, setClickedPoi] = useState(null);
   const [clickedPoiType, setClickedPoiType] = useState(null);
@@ -236,6 +238,13 @@ export default function ElevationProfile({
   }, []);
   const pinchStartDistance = useRef(null);
   const panStart = useRef(null);
+
+  // Información del punto tocado o del tramo (franja de debajo) y gestos.
+  const [info, setInfo] = useState(null);
+  const infoTimer = useRef(null);
+  const gesture = useRef(null);
+  const lastTouchAt = useRef(0);
+  useEffect(() => () => window.clearTimeout(infoTimer.current), []);
 
   // State for selection mode
   const [isSelecting, setIsSelecting] = useState(false);
@@ -852,6 +861,143 @@ export default function ElevationProfile({
   };
 
 
+  // ---- Gestos e información (sin ventanas: una franja debajo del perfil) ----
+  const LONG_PRESS_MS = 450;
+  const kmAtClientX = (clientX) => {
+    const rect = chartRef.current?.getBoundingClientRect();
+    if (!rect) return minDomain;
+    const plotLeft = rect.left + 40, plotWidth = Math.max(1, rect.width - 40 - 20);
+    const ratio = Math.min(1, Math.max(0, (clientX - plotLeft) / plotWidth));
+    return minDomain + ratio * (maxDomain - minDomain);
+  };
+  const pointAtKm = (km) => {
+    let lo = 0, hi = data.length - 1;
+    while (hi - lo > 1) { const mid = (lo + hi) >> 1; if (data[mid].distance < km) lo = mid; else hi = mid; }
+    return Math.abs(data[lo].distance - km) <= Math.abs(data[hi].distance - km) ? data[lo] : data[hi];
+  };
+  const pointInfo = (km) => {
+    const p = pointAtKm(km);
+    const seg = v2Segments ? segmentAt(v2Segments, km) : null;
+    return { kind: 'point', km, elevation: p.elevation, grade: seg ? seg.grade : (p.grade || 0), toGo: Math.max(0, totalDistance - km), seg };
+  };
+  const rangeInfo = (a, b) => {
+    const inside = data.filter((p) => p.distance >= a && p.distance <= b);
+    let gain = 0;
+    for (let i = 1; i < inside.length; i++) gain += Math.max(0, inside[i].elevation - inside[i - 1].elevation);
+    const first = pointAtKm(a), last = pointAtKm(b);
+    const len = Math.max(0.001, b - a);
+    const avg = ((last.elevation - first.elevation) / (len * 1000)) * 100;
+    const max = (v2Segments || []).filter((sg) => sg.toKm > a && sg.fromKm < b).reduce((m, sg) => Math.max(m, sg.maxGrade ?? sg.grade), avg);
+    return { kind: 'range', a, b, len, gain, avg, max };
+  };
+  const showInfo = (value) => {
+    setInfo(value);
+    window.clearTimeout(infoTimer.current);
+    if (value) infoTimer.current = window.setTimeout(() => setInfo(null), 4000);
+  };
+  const beginGesture = (clientX, clientY) => {
+    window.clearTimeout(gesture.current?.timer);
+    const g = { x: clientX, y: clientY, mode: 'pending', timer: null };
+    g.timer = window.setTimeout(() => {
+      if (gesture.current !== g || g.mode !== 'pending') return;
+      g.mode = 'select';
+      const km = kmAtClientX(g.x);
+      setIsSelecting(true); setSelectionStart(km); setSelectionEnd(km);
+      try { navigator.vibrate?.(15); } catch { /* sin vibración */ }
+    }, LONG_PRESS_MS);
+    gesture.current = g;
+    panStart.current = { x: clientX, domain: viewDomain || [0, totalDistance] };
+  };
+  const moveGesture = (clientX, clientY, event) => {
+    const g = gesture.current;
+    if (!g) return;
+    if (g.mode === 'select') {
+      event?.preventDefault?.();
+      const km = kmAtClientX(clientX);
+      setSelectionEnd(km);
+      showInfo(rangeInfo(Math.min(selectionStart ?? km, km), Math.max(selectionStart ?? km, km)));
+      return;
+    }
+    if (g.mode === 'pending' && Math.hypot(clientX - g.x, clientY - g.y) > 8) {
+      window.clearTimeout(g.timer);
+      g.mode = 'pan';
+    }
+    if (g.mode === 'pan' && panStart.current && chartRef.current) {
+      event?.preventDefault?.();
+      const chartWidth = chartRef.current.offsetWidth;
+      const domainWidth = panStart.current.domain[1] - panStart.current.domain[0];
+      const panKm = ((clientX - panStart.current.x) / chartWidth) * domainWidth;
+      let newMin = panStart.current.domain[0] - panKm, newMax = panStart.current.domain[1] - panKm;
+      if (newMin < 0) { newMin = 0; newMax = domainWidth; }
+      if (newMax > totalDistance) { newMax = totalDistance; newMin = totalDistance - domainWidth; }
+      if (domainWidth < totalDistance) setViewDomain([newMin, newMax]);
+      panStart.current = { x: clientX, domain: [newMin, newMax] };
+    }
+  };
+  function gestureEnd() {
+    const g = gesture.current;
+    gesture.current = null;
+    pinchStartDistance.current = null;
+    panStart.current = null;
+    if (!g) return;
+    window.clearTimeout(g.timer);
+    if (g.mode === 'select') {
+      const a = Math.min(selectionStart ?? 0, selectionEnd ?? 0), b = Math.max(selectionStart ?? 0, selectionEnd ?? 0);
+      setIsSelecting(false); setSelectionStart(null); setSelectionEnd(null);
+      if (b - a > 0.1) { onSegmentSelect?.(a, b); showInfo(rangeInfo(a, b)); }
+      return;
+    }
+    if (g.mode === 'pending') {
+      // Toque: información del punto; fuera del tramo seleccionado, lo quita.
+      const km = kmAtClientX(g.x);
+      if (selectedRange && (km < selectedRange.startKm || km > selectedRange.endKm)) onSegmentSelect?.(null, null);
+      showInfo(pointInfo(km));
+    }
+  }
+  function gestureCancel() {
+    const g = gesture.current;
+    if (g?.mode === 'select') { gestureEnd(); return; }
+    if (g) window.clearTimeout(g.timer);
+    gesture.current = null;
+    pinchStartDistance.current = null;
+    panStart.current = null;
+  }
+  const gestureTouchStart = (e) => {
+    lastTouchAt.current = Date.now();
+    if (e.touches.length === 2) {
+      window.clearTimeout(gesture.current?.timer);
+      gesture.current = { mode: 'pinch' };
+      const [t1, t2] = [e.touches[0], e.touches[1]];
+      pinchStartDistance.current = Math.hypot(t1.clientX - t2.clientX, t1.clientY - t2.clientY);
+      return;
+    }
+    if (e.touches.length === 1) beginGesture(e.touches[0].clientX, e.touches[0].clientY);
+  };
+  const gestureTouchMove = (e) => {
+    lastTouchAt.current = Date.now();
+    if (e.touches.length === 2 && pinchStartDistance.current !== null && chartRef.current) {
+      e.preventDefault();
+      const [t1, t2] = [e.touches[0], e.touches[1]];
+      const current = Math.hypot(t1.clientX - t2.clientX, t1.clientY - t2.clientY);
+      const bounds = chartRef.current.getBoundingClientRect();
+      const ratio = ((t1.clientX + t2.clientX) / 2 - bounds.left) / bounds.width;
+      handleZoom(pinchStartDistance.current / current, minDomain + (maxDomain - minDomain) * ratio);
+      pinchStartDistance.current = current;
+      return;
+    }
+    if (e.touches.length === 1) moveGesture(e.touches[0].clientX, e.touches[0].clientY, e);
+  };
+  const gestureMouseDown = (e) => {
+    if (e.button !== 0 || Date.now() - lastTouchAt.current < 800) return;
+    beginGesture(e.clientX, e.clientY);
+  };
+  const gestureMouseMove = (e) => {
+    if (Date.now() - lastTouchAt.current < 800) return;
+    if (gesture.current) { moveGesture(e.clientX, e.clientY, e); return; }
+    // Con ratón, al pasar por encima ya se ve la información.
+    if (!isMobile) showInfo(pointInfo(kmAtClientX(e.clientX)));
+  };
+
   return (
     <div 
       ref={chartRef}
@@ -859,70 +1005,21 @@ export default function ElevationProfile({
       // Wheel event for zoom/pan (desktop only)
       onWheel={!isMobile ? handleWheel : undefined}
 
-      // Mouse events for selection mode
-      onMouseDown={selectionMode ? handleMouseDownSelection : undefined}
-      onMouseMove={selectionMode ? handleMouseMoveSelection : undefined}
-      onMouseUp={selectionMode ? handleMouseUpSelection : undefined}
-      onMouseLeave={selectionMode ? handleLeaveSelection : undefined}
+      // Tocar: información del punto. Mantener pulsado y arrastrar: seleccionar
+      // un tramo. Arrastrar: desplazar. Pellizcar: acercar o alejar.
+      onTouchStart={gestureTouchStart}
+      onTouchMove={gestureTouchMove}
+      onTouchEnd={gestureEnd}
+      onTouchCancel={gestureCancel}
+      onMouseDown={gestureMouseDown}
+      onMouseMove={gestureMouseMove}
+      onMouseUp={(e) => { if (Date.now() - lastTouchAt.current > 800) gestureEnd(e); }}
+      onMouseLeave={gestureCancel}
 
-      // Touch events, dispatch based on selectionMode
-      onTouchStart={e => selectionMode ? handleTouchStartSelection(e) : handleTouchStartPanZoom(e)}
-      onTouchMove={e => selectionMode ? handleTouchMoveSelection(e) : handleTouchMovePanZoom(e)}
-      onTouchEnd={e => selectionMode ? handleTouchEndSelection(e) : handleTouchEndPanZoom(e)}
-      onTouchCancel={e => selectionMode ? handleLeaveSelection() : handleTouchEndPanZoom()} // handleTouchEndPanZoom also resets state
-
-      style={{ cursor: selectionMode ? 'crosshair' : 'default' }}
+      style={{ cursor: isSelecting ? 'col-resize' : 'default' }}
     >
-      {/* Zoom/Pan Controls - Hide in selection mode */}
-      {!isMobile && !selectionMode && (
-        <div className="absolute top-1 right-2 z-10 flex items-center gap-1 bg-white/80 backdrop-blur-sm p-1 rounded-md shadow-lg">
-          <TooltipProvider delayDuration={200}>
-            <Tooltip>
-              <TooltipTrigger asChild>
-                <Button variant="ghost" size="icon" className="h-7 w-7" onClick={() => handlePan(-0.25)} disabled={minDomain <= 0}>
-                  <ChevronsLeft className="w-4 h-4" />
-                </Button>
-              </TooltipTrigger>
-              <TooltipContent><p>{en ? 'Pan left' : 'Desplazar Izquierda'}</p></TooltipContent>
-            </Tooltip>
-            <Tooltip>
-              <TooltipTrigger asChild>
-                <Button variant="ghost" size="icon" className="h-7 w-7" onClick={() => handleZoom(1.5)} disabled={(maxDomain - minDomain) >= totalDistance}>
-                  <Minus className="w-4 h-4" />
-                </Button>
-              </TooltipTrigger>
-              <TooltipContent><p>{en ? 'Zoom out' : 'Alejar'}</p></TooltipContent>
-            </Tooltip>
-            <Tooltip>
-              <TooltipTrigger asChild>
-                <Button variant="ghost" size="icon" className="h-7 w-7" onClick={() => handleZoom(0.75)} disabled={(maxDomain - minDomain) <= 0.5}>
-                  <Plus className="w-4 h-4" />
-                </Button>
-              </TooltipTrigger>
-              <TooltipContent><p>{en ? 'Zoom in' : 'Acercar'}</p></TooltipContent>
-            </Tooltip>
-            <Tooltip>
-              <TooltipTrigger asChild>
-                <Button variant="ghost" size="icon" className="h-7 w-7" onClick={() => handlePan(0.25)} disabled={maxDomain >= totalDistance}>
-                  <ChevronsRight className="w-4 h-4" />
-                </Button>
-              </TooltipTrigger>
-              <TooltipContent><p>{en ? 'Pan right' : 'Desplazar Derecha'}</p></TooltipContent>
-            </Tooltip>
-            <Tooltip>
-              <TooltipTrigger asChild>
-                <Button variant="ghost" size="icon" className="h-7 w-7" onClick={handleReset} disabled={!viewDomain}>
-                  <Expand className="w-4 h-4" />
-                </Button>
-              </TooltipTrigger>
-              <TooltipContent><p>{en ? 'Full view' : 'Vista Completa'}</p></TooltipContent>
-            </Tooltip>
-          </TooltipProvider>
-        </div>
-      )}
-
       <ResponsiveContainer width="100%" height="100%">
-        <AreaChart data={chartData} onClick={handleChartClick} margin={{ top: 28, right: 20, left: 0, bottom: 18 }}>
+        <AreaChart data={chartData} margin={{ top: 28, right: 20, left: 0, bottom: 18 }}>
           <defs><linearGradient id="gradeGradient" x1="0" y1="0" x2="1" y2="0">{createDynamicGradient()}</linearGradient></defs>
           <XAxis
             dataKey="distance"
@@ -937,8 +1034,6 @@ export default function ElevationProfile({
           />
 
           <YAxis domain={[yDomainMin, yDomainMax]} tickFormatter={(v) => `${v.toFixed(0)}m`} stroke="#64748b" fontSize={11} tickLine={false} axisLine={false} width={40} />
-          {/* RechartsTooltip only active when not in selection mode */}
-          {!selectionMode && <RechartsTooltip content={<CustomTooltip />} cursor={{ stroke: '#f59e0b', strokeWidth: 1 }} />}
           
           <Area 
             type="monotone" 
@@ -965,18 +1060,19 @@ export default function ElevationProfile({
             />
           )}
           
-          {/* Selection overlay (ReferenceArea) */}
-          {selectionMode && isSelecting && selectionStart !== null && selectionEnd !== null && (
-            <ReferenceArea
-              x1={Math.min(selectionStart, selectionEnd)}
-              x2={Math.max(selectionStart, selectionEnd)}
-              y1={yDomainMin} // Cover the whole Y-axis range
-              y2={yDomainMax}
-              stroke="rgb(59, 130, 246)"
-              strokeWidth={2}
-              fill="rgba(59, 130, 246, 0.3)"
-              ifOverflow="discard"
-            />
+          {/* Tramo seleccionado (y el que se está marcando), en naranja */}
+          {(() => {
+            const range = isSelecting && selectionStart !== null && selectionEnd !== null
+              ? [Math.min(selectionStart, selectionEnd), Math.max(selectionStart, selectionEnd)]
+              : selectedRange ? [selectedRange.startKm, selectedRange.endKm] : null;
+            return range ? (
+              <ReferenceArea x1={range[0]} x2={range[1]} y1={yDomainMin} y2={yDomainMax}
+                stroke="#F2A03D" strokeWidth={1.5} fill="rgba(242,160,61,0.28)" ifOverflow="hidden" />
+            ) : null;
+          })()}
+          {/* Punto tocado */}
+          {info?.kind === 'point' && info.km >= minDomain && info.km <= maxDomain && (
+            <ReferenceLine x={info.km} stroke="#0F172A" strokeWidth={1.2} strokeDasharray="3 3" />
           )}
 
           {/* Render POIs, Runners, Current Position only when NOT in selection mode */}
@@ -1038,7 +1134,35 @@ export default function ElevationProfile({
       
       {/* Popups should also be conditional to selectionMode */}
       {!selectionMode && <PoiPopup poi={clickedPoi} poiType={clickedPoiType} onClose={() => setClickedPoi(null)} />}
-      {!selectionMode && <ChartClickPopup pointInfo={clickedPointInfo} totalDistance={totalDistance} onClose={() => setClickedPointInfo(null)} />}
+      {/* Franja de información: debajo del perfil, en la fila de los km. Se va sola a los 4 s. */}
+      {info && (
+        <div className="pointer-events-none absolute bottom-0 z-20 flex h-[20px] items-center justify-center" style={{ left: 40, right: 12 }}>
+          <div className="flex max-w-full items-center gap-1.5 overflow-hidden whitespace-nowrap rounded-full px-2.5 py-0.5 text-[11px] tabular-nums text-white shadow"
+            style={{ background: 'rgba(15,23,42,0.68)' }}>
+            {info.kind === 'point' ? (
+              <>
+                <b className="font-semibold">Km {info.km.toFixed(1)}</b>
+                <span className="opacity-50">·</span>{Math.round(info.elevation)} m
+                <span className="opacity-50">·</span>{info.grade.toFixed(1)} %
+                <span className="opacity-50">·</span>{en ? 'to finish' : 'a meta'} {info.toGo.toFixed(1)} km
+                {info.seg && info.seg.band > 1 && (
+                  <span className="rounded-full px-1.5 font-semibold" style={{ background: info.seg.color, color: info.seg.band >= 5 ? '#fff' : '#3B1D00' }}>
+                    {en ? BANDS[info.seg.band].en : BANDS[info.seg.band].es}
+                  </span>
+                )}
+              </>
+            ) : (
+              <>
+                <b className="font-semibold">km {info.a.toFixed(1)}–{info.b.toFixed(1)}</b>
+                <span className="opacity-50">·</span>{info.len.toFixed(1)} km
+                <span className="opacity-50">·</span>+{Math.round(info.gain)} m
+                <span className="opacity-50">·</span>{info.avg.toFixed(1)} % {en ? 'avg' : 'media'}
+                {info.max > info.avg + 0.5 && <><span className="opacity-50">·</span>{en ? 'max' : 'máx.'} {info.max.toFixed(0)} %</>}
+              </>
+            )}
+          </div>
+        </div>
+      )}
 
       {/* Selection mode indicator */}
       {selectionMode && (

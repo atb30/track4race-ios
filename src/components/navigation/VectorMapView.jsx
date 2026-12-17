@@ -179,6 +179,7 @@ export default function VectorMapView({
   onMapVisible,
   onStreetViewOpen,
   onRunnerClick,
+  selectionRange = null,
   profileVisible = true,
   viewMode = "2d",
 }) {
@@ -299,6 +300,32 @@ export default function VectorMapView({
       new maplibregl.Marker({ element: imageMarker(FINISH_ICON) }).setLngLat([end.lng, end.lat]).addTo(map),
     ];
   }, [ready, routeGeoJson, waypoints]);
+
+  // Tramo seleccionado en el perfil: en naranja encima del track, con un punto
+  // en cada extremo.
+  const selStart = selectionRange ? Number(selectionRange.startKm) : null;
+  const selEnd = selectionRange ? Number(selectionRange.endKm) : null;
+  useEffect(() => {
+    const map = mapRef.current;
+    if (!ready || !map) return;
+    const coords = selStart === null ? [] : waypoints
+      .filter((p) => Number(p.distance) >= selStart && Number(p.distance) <= selEnd)
+      .map((p) => [p.lng, p.lat]);
+    const line = { type: "FeatureCollection", features: coords.length > 1 ? [{ type: "Feature", properties: {}, geometry: { type: "LineString", coordinates: coords } }] : [] };
+    const ends = { type: "FeatureCollection", features: coords.length > 1 ? [coords[0], coords[coords.length - 1]].map((c) => ({ type: "Feature", properties: {}, geometry: { type: "Point", coordinates: c } })) : [] };
+    if (map.getSource("t4r-selection")) {
+      map.getSource("t4r-selection").setData(line);
+      map.getSource("t4r-selection-ends").setData(ends);
+      return;
+    }
+    if (!coords.length) return;
+    const before = map.getLayer("t4r-route-arrows") ? "t4r-route-arrows" : undefined;
+    map.addSource("t4r-selection", { type: "geojson", data: line });
+    map.addSource("t4r-selection-ends", { type: "geojson", data: ends });
+    map.addLayer({ id: "t4r-selection-casing", type: "line", source: "t4r-selection", layout: { "line-join": "round", "line-cap": "round" }, paint: { "line-color": "#ffffff", "line-width": 12, "line-opacity": 0.9 } }, before);
+    map.addLayer({ id: "t4r-selection-line", type: "line", source: "t4r-selection", layout: { "line-join": "round", "line-cap": "round" }, paint: { "line-color": "#F2A03D", "line-width": 7 } }, before);
+    map.addLayer({ id: "t4r-selection-ends", type: "circle", source: "t4r-selection-ends", paint: { "circle-radius": 6, "circle-color": "#ffffff", "circle-stroke-color": "#F2A03D", "circle-stroke-width": 3 } });
+  }, [ready, selStart, selEnd, waypoints]);
 
   useEffect(() => {
     const map = mapRef.current;

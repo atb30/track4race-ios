@@ -648,6 +648,7 @@ export default function MapView({
   poiTypes = [],
   onMapClick,
   selectedPoint = null,
+  selectionRange = null, // tramo seleccionado en el perfil { startKm, endKm }
   showKmMarkers = true,
   showRouteArrows = false, 
   runners = [],
@@ -1183,6 +1184,19 @@ export default function MapView({
                 weight={3}
                 opacity={0.9}
               />
+
+              {/* Tramo seleccionado en el perfil, en naranja */}
+              {selectionRange && (() => {
+                const positions = gpxTrack.waypoints
+                  .filter((p) => Number(p.distance) >= selectionRange.startKm && Number(p.distance) <= selectionRange.endKm)
+                  .map((p) => [p.lat, p.lng]);
+                return positions.length > 1 ? (
+                  <>
+                    <Polyline positions={positions} color="#ffffff" weight={12} opacity={0.9} />
+                    <Polyline positions={positions} color="#F2A03D" weight={7} opacity={1} />
+                  </>
+                ) : null;
+              })()}
 
               {/* Highlighted segment near Street View pegman */}
               {highlightSegment.length > 1 && (

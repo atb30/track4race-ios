@@ -181,9 +181,9 @@ const CustomXAxisTick = ({ x, y, payload }) => {
   return (
     <g transform={`translate(${x},${y})`}>
       {/* Fondo translúcido */}
-      <rect x={-22} y={3} width={44} height={16} fill="rgba(255, 255, 255, 0.8)" rx={4} />
+      <rect x={-22} y={2} width={44} height={16} fill="rgba(255, 255, 255, 0.8)" rx={4} />
       {/* Texto de la etiqueta */}
-      <text x={0} y={14} textAnchor="middle" fill="#1e293b" fontSize={11} fontWeight="bold">
+      <text x={0} y={13} textAnchor="middle" fill="#1e293b" fontSize={11} fontWeight="bold">
         {formattedValue}
       </text>
     </g>);
@@ -394,7 +394,8 @@ export default function ElevationProfile({
 
   // Altura del área de dibujo: alto real del gráfico menos los márgenes del
   // AreaChart { top: 35, bottom: 20 }.
-  const chartHeight = boxHeight - 28 - 18;
+  // Alto útil (la misma cuenta de antes, con el eje de km más pegado al relieve).
+  const chartHeight = boxHeight - 28 - 4;
 
   // Handlers for zoom and pan (existing)
   const handleZoom = (factor, center) => {
@@ -1022,7 +1023,7 @@ export default function ElevationProfile({
       onContextMenu={(e) => e.preventDefault()}
     >
       <ResponsiveContainer width="100%" height="100%">
-        <AreaChart data={chartData} margin={{ top: 28, right: 20, left: 0, bottom: 18 }}>
+        <AreaChart data={chartData} margin={{ top: 28, right: 20, left: 0, bottom: 4 }}>
           <defs><linearGradient id="gradeGradient" x1="0" y1="0" x2="1" y2="0">{createDynamicGradient()}</linearGradient></defs>
           <XAxis
             dataKey="distance"
@@ -1034,6 +1035,7 @@ export default function ElevationProfile({
             tickLine={false}
             axisLine={false}
             allowDataOverflow={true}
+            height={22}
           />
 
           <YAxis domain={[yDomainMin, yDomainMax]} tickFormatter={(v) => `${v.toFixed(0)}m`} stroke="#64748b" fontSize={11} tickLine={false} axisLine={false} width={40} />
@@ -1139,7 +1141,7 @@ export default function ElevationProfile({
       {!selectionMode && <PoiPopup poi={clickedPoi} poiType={clickedPoiType} onClose={() => setClickedPoi(null)} />}
       {/* Franja de información: debajo del perfil, en la fila de los km. Se va sola a los 4 s. */}
       {info && (
-        <div className="pointer-events-none absolute z-30 flex h-[22px] items-center justify-center" style={{ left: 40, right: 12, bottom: 14 }}>
+        <div className="pointer-events-none absolute z-30 flex h-[22px] items-center justify-center" style={{ left: 40, right: 12, bottom: 13 }}>
           <div className="flex max-w-full items-center gap-1.5 overflow-hidden whitespace-nowrap rounded-full px-2.5 py-0.5 text-[11px] tabular-nums text-white shadow"
             style={{ background: 'rgba(15,23,42,0.68)' }}>
             {info.kind === 'point' ? (

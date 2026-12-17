@@ -23,7 +23,7 @@ import VectorMapView from "../components/navigation/VectorMapView";
 import DraggablePanel from "../components/navigation/DraggablePanel";
 import RunnerFloatingCard from "../components/navigation/RunnerFloatingCard";
 import { staffRaceKey, staffTone } from "../components/navigation/StaffChatCard";
-import RaceChatCard, { fetchRaceChatSummary } from "../components/navigation/RaceChatCard";
+import { RaceChatDrawer, fetchRaceChatSummary } from "../components/navigation/RaceChatCard";
 import { computeGaps, formatGap, formatRaceTime, mergeTrail, projectTrail, recordProgress } from "../components/navigation/raceGaps.mjs";
 import ElevationProfile from "../components/navigation/ElevationProfile";
 import ElevationSegmentViewer from "../components/navigation/ElevationSegmentViewer";
@@ -3091,8 +3091,18 @@ export default function Navigation() {
             return runner ? <RunnerFloatingCard key={`card-${id}`} runner={runner} index={index} language={language} onClose={() => closeRunnerCard(id)} /> : null;
           })}
           {/* Ventanas de mensajes con el staff */}
-          {raceChatOpen && staffRaceKeyValue && (
-            <RaceChatCard raceKey={staffRaceKeyValue} teamIds={staffTeamIds} staffCount={staffMembers.length} title={activeTrack?.name} language={language} onClose={() => setRaceChatOpen(false)} />
+          {/* Chat de carrera: pestaña pegada a la barra derecha que se desliza */}
+          {staffRaceKeyValue && (staffMembers.length > 0 || raceChatSummary.last) && (
+            <RaceChatDrawer
+              open={raceChatOpen}
+              onToggle={() => setRaceChatOpen((open) => !open)}
+              unread={raceChatSummary.unread || 0}
+              raceKey={staffRaceKeyValue}
+              teamIds={staffTeamIds}
+              staffCount={staffMembers.length}
+              title={activeTrack?.name}
+              language={language}
+            />
           )}
 
           {/* Elevation Profile - RESPONSIVE HEIGHT */}
@@ -3177,16 +3187,6 @@ export default function Navigation() {
                     <ChevronRight className={`w-3 h-3 sm:w-4 sm:h-4 shrink-0 transition-transform ${staffCollapsed ? '' : 'rotate-90'}`}/>
                     Staff
                     <span className="rounded-full bg-white px-1.5 py-0.5 text-[10px] normal-case tracking-normal text-[#B42318]">{staffMembers.length}</span>
-                  </button>
-                  {/* Chat de carrera: un solo chat del track con todo el staff */}
-                  <button
-                    type="button"
-                    onClick={() => setRaceChatOpen((open) => !open)}
-                    className={`flex shrink-0 items-center gap-1.5 rounded-full px-3 py-1.5 text-[11px] font-bold shadow-sm ${raceChatOpen ? 'bg-[#7A1A12] text-white' : 'bg-[#B42318] text-white hover:bg-[#9B1C12]'}`}
-                  >
-                    <MessageSquare className="h-3.5 w-3.5" />
-                    {language === 'en' ? 'Race chat' : 'Chat de carrera'}
-                    {raceChatSummary.unread > 0 && <span className="rounded-full bg-white px-1.5 text-[10px] text-[#B42318]">{raceChatSummary.unread}</span>}
                   </button>
                 </div>
                 {!staffCollapsed && (

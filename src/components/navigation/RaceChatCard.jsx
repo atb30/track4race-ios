@@ -19,7 +19,7 @@ const token = () => { try { return localStorage.getItem("mirat_access_token") ||
 const invoke = async (data) => (await base44.functions.invoke("raceChat", data)).data;
 export const fetchRaceChatSummary = (raceKey, teamIds) => invoke({ action: "summary", race_key: raceKey, team_ids: teamIds });
 
-function useRaceChat(raceKey, teamIds) {
+function useRaceChat(raceKey, teamIds, active = true) {
   const key = cacheKey(raceKey);
   const cached = readCache(key);
   const [messages, setMessages] = useState(cached?.messages || []);
@@ -48,10 +48,11 @@ function useRaceChat(raceKey, teamIds) {
   const refreshRef = useRef(refresh);
   refreshRef.current = refresh;
   useEffect(() => {
+    if (!active) return undefined;
     refreshRef.current();
     const timer = window.setInterval(() => refreshRef.current(), POLL_MS);
     return () => window.clearInterval(timer);
-  }, [raceKey, teamKey]);
+  }, [raceKey, teamKey, active]);
 
   const send = useCallback(async (payload) => {
     try {
@@ -95,14 +96,15 @@ function Bubble({ message, en }) {
   );
 }
 
-export default function RaceChatCard({ raceKey, teamIds, staffCount = 0, title, onClose, language = "es" }) {
+// Contenido del chat de carrera (cabecera, mensajes y envío).
+function RaceChatBody({ raceKey, teamIds, staffCount = 0, title, onClose, language = "es", active = true, fill = false }) {
   const en = language === "en";
-  const { messages, pending, quick, online, send } = useRaceChat(raceKey, teamIds);
+  const { messages, pending, quick, online, send } = useRaceChat(raceKey, teamIds, active);
   const [composer, setComposer] = useState(false);
   const [text, setText] = useState("");
   const listRef = useRef(null);
   const all = useMemo(() => [...messages, ...pending.map((p) => ({ ...p, id: p.localId, from: "director", pendingSend: true }))], [messages, pending]);
-  useEffect(() => { listRef.current?.scrollTo({ top: listRef.current.scrollHeight }); }, [all.length, composer]);
+  useEffect(() => { listRef.current?.scrollTo({ top: listRef.current.scrollHeight }); }, [all.length, composer, active]);
 
   const sendText = async (value, kind = "text") => {
     const body = String(value || "").trim();
@@ -112,13 +114,7 @@ export default function RaceChatCard({ raceKey, teamIds, staffCount = 0, title, 
   };
 
   return (
-    <DraggablePanel
-      storageKey="track4race:race-chat-card"
-      language={language}
-      panelClassName="z-[1004]"
-      defaultLayout={{ x: 12, y: 110, width: 360, scale: 1 }}
-    >
-      <div className="relative flex max-h-[70vh] flex-col overflow-hidden rounded-2xl bg-slate-900/95 text-white shadow-2xl ring-1 ring-white/10 backdrop-blur-md">
+      <div className={`relative flex ${fill ? "h-full" : "max-h-[70vh]"} flex-col overflow-hidden rounded-2xl bg-slate-900/95 text-white shadow-2xl ring-1 ring-white/10 backdrop-blur-md`}>
         <span className="absolute inset-y-0 left-0 w-1.5 bg-[#B42318]" aria-hidden="true" />
         <div className="flex items-center gap-2 pl-4 pr-1.5 pt-1.5 pb-1">
           <MessageSquare className="h-4 w-4 shrink-0 text-rose-300" aria-hidden="true" />
@@ -131,7 +127,7 @@ export default function RaceChatCard({ raceKey, teamIds, staffCount = 0, title, 
             <X className="h-4 w-4" />
           </button>
         </div>
-        <div ref={listRef} data-no-drag className="min-h-[90px] flex-1 space-y-1.5 overflow-y-auto px-3 py-2" style={{ maxHeight: composer ? 240 : 360 }}>
+        <div ref={listRef} data-no-drag className="min-h-[90px] flex-1 space-y-1.5 overflow-y-auto px-3 py-2" style={fill ? undefined : { maxHeight: composer ? 240 : 360 }}>
           {all.length === 0
             ? <p className="py-4 text-center text-[12px] text-slate-400">{en ? "No messages in this race yet." : "Aún no hay mensajes en esta carrera."}</p>
             : all.map((m) => <Bubble key={m.id} message={m} en={en} />)}
@@ -160,6 +156,85 @@ export default function RaceChatCard({ raceKey, teamIds, staffCount = 0, title, 
           </div>
         )}
       </div>
+  );
+}
+
+export default function RaceChatCard(props) {
+  return (
+    <DraggablePanel
+      storageKey="track4race:race-chat-card"
+      language={props.language}
+      panelClassName="z-[1004]"
+      defaultLayout={{ x: 12, y: 110, width: 360, scale: 1 }}
+    >
+      <RaceChatBody {...props} />
     </DraggablePanel>
+  );
+}
+
+/**
+ * Pestaña fina pegada a la barra lateral derecha: al tocarla, el chat de
+ * carrera se desliza desde la derecha. Con mensajes sin leer parpadea en rojo
+ * hasta que se abre; al plegarlo vuelve a su color.
+ */
+export function RaceChatDrawer({ open, onToggle, unread = 0, ...props }) {
+  const en = props.language === "en";
+  const alert = unread > 0 && !open;
+  // Deslizar: hacia la izquierda abre, hacia la derecha cierra (en la pestaña o
+  // en el chat). Un toque en la pestaña abre o cierra.
+  const swipe = useRef(null);
+  const onDown = (event) => {
+    if (event.target.closest("input, textarea, [data-no-swipe]")) return;
+    swipe.current = { x: event.clientX, y: event.clientY, moved: false };
+  };
+  const onMove = (event) => {
+    const s = swipe.current;
+    if (s && Math.abs(event.clientX - s.x) > 12) s.moved = true;
+  };
+  const onUp = (event, fromTab) => {
+    const s = swipe.current;
+    swipe.current = null;
+    if (!s) return;
+    const dx = event.clientX - s.x, dy = event.clientY - s.y;
+    if (Math.abs(dx) > 45 && Math.abs(dx) > Math.abs(dy) * 1.5) {
+      if (dx < 0 && !open) onToggle();
+      if (dx > 0 && open) onToggle();
+      return;
+    }
+    if (fromTab && !s.moved) onToggle();
+  };
+  return (
+    <div
+      className="pointer-events-none absolute right-0 z-[1005] flex items-stretch transition-transform duration-300 ease-out"
+      style={{ top: 64, bottom: "calc(var(--t4r-profile-h, 0px) + 8px)", width: "min(380px, calc(100% - 40px))", transform: open ? "translateX(0)" : "translateX(calc(100% - 26px))" }}
+    >
+      <button
+        type="button"
+        onPointerDown={onDown}
+        onPointerMove={onMove}
+        onPointerUp={(event) => onUp(event, true)}
+        onPointerCancel={() => { swipe.current = null; }}
+        onKeyDown={(event) => { if (event.key === "Enter" || event.key === " ") { event.preventDefault(); onToggle(); } }}
+        style={{ touchAction: "none" }}
+        aria-expanded={open}
+        aria-label={open ? (en ? "Hide race chat" : "Ocultar chat de carrera") : (en ? "Open race chat" : "Abrir chat de carrera")}
+        className={`pointer-events-auto my-auto flex h-36 w-[26px] shrink-0 flex-col items-center justify-center gap-1.5 rounded-l-lg border border-r-0 shadow-lg ${alert ? "t4r-chat-tab-alert border-[#B42318] text-white" : open ? "border-slate-700 bg-slate-900 text-white" : "border-[#D7DCE3] bg-white text-[#B42318]"}`}
+      >
+        <MessageSquare className="h-3.5 w-3.5" />
+        <span className="text-[10px] font-bold uppercase tracking-[0.18em]" style={{ writingMode: "vertical-rl", transform: "rotate(180deg)" }}>{en ? "Chat" : "Chat"}</span>
+        {unread > 0 && <span className="rounded-full bg-white px-1 text-[10px] font-bold leading-4 text-[#B42318]">{unread}</span>}
+      </button>
+      <div
+        className="pointer-events-auto min-w-0 flex-1"
+        aria-hidden={!open}
+        onPointerDown={onDown}
+        onPointerMove={onMove}
+        onPointerUp={(event) => onUp(event, false)}
+        onPointerCancel={() => { swipe.current = null; }}
+        style={{ touchAction: "pan-y" }}
+      >
+        <RaceChatBody {...props} onClose={onToggle} active={open} fill />
+      </div>
+    </div>
   );
 }

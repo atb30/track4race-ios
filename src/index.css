@@ -396,3 +396,7 @@ body { font-family: Inter, -apple-system, BlinkMacSystemFont, "SF Pro Text", "Se
 .t4r-loadbar > span { position: absolute; inset: 0 auto 0 0; width: 40%; border-radius: 999px; background: #0F3D7A; animation: t4r-loadbar 1.1s ease-in-out infinite; }
 @keyframes t4r-loadbar { 0% { transform: translateX(-100%); } 100% { transform: translateX(250%); } }
 @media (prefers-reduced-motion: reduce) { .t4r-loadbar > span { animation: none; width: 100%; opacity: .5; } }
+
+/* Pestaña del chat de carrera: parpadea en rojo con mensajes sin leer. */
+@keyframes t4r-chat-blink { 0%, 100% { background-color: #B42318; } 50% { background-color: #F87171; } }
+.t4r-chat-tab-alert { animation: t4r-chat-blink 1s ease-in-out infinite; }

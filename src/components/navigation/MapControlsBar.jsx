@@ -19,8 +19,25 @@ export default function MapControlsBar({
   showWindArrowsOnMap, setShowWindArrowsOnMap,
   showRouteArrows, setShowRouteArrows,
   showTurnByTurn, setShowTurnByTurn,
-  onAddPoi, addPoiDisabled = false, addPoiTitle, addPoiLabel
+  onAddPoi, addPoiDisabled = false, addPoiTitle, addPoiLabel,
+  open = true, onToggle, endAction = null
 }) {
+  // Barra plegable: oculta, solo asoma la pestaña «Menú». Se abre tocándola o
+  // deslizando hacia abajo y se cierra deslizando hacia arriba (o con la pestaña).
+  const swipe = React.useRef(null);
+  const swipeStart = (e) => { swipe.current = { y: e.clientY, x: e.clientX }; };
+  const swipeEnd = (e, fromTab) => {
+    const s0 = swipe.current;
+    swipe.current = null;
+    if (!s0 || !onToggle) return;
+    const dy = e.clientY - s0.y, dx = e.clientX - s0.x;
+    if (Math.abs(dy) > 30 && Math.abs(dy) > Math.abs(dx)) {
+      if (dy > 0 && !open) onToggle();
+      if (dy < 0 && open) onToggle();
+      return;
+    }
+    if (fromTab && Math.abs(dy) < 10 && Math.abs(dx) < 10) onToggle();
+  };
   const { language } = useLanguage(); const en = language === 'en';
   // Tema Track4Race: fichas en una sola barra blanca. Activas en azul claro,
   // Navegación activa en azul marino.
@@ -62,9 +79,15 @@ export default function MapControlsBar({
   const check = (on) => on && <Check className="w-3 h-3 text-[#0F3D7A]" />;
 
   return (
-    <div className="navigation-controls-bar absolute top-2 left-1/2 transform -translate-x-1/2 z-[1002] w-[95vw] max-w-5xl">
+    <div
+      className="navigation-controls-bar absolute top-0 left-0 z-[1002] flex w-[95vw] max-w-5xl flex-col items-center transition-transform duration-300 ease-out"
+      style={{ transform: `translateY(${open ? '0px' : 'calc(-100% + 26px)'})` }}
+      onPointerDown={(e) => { if (!e.target.closest('[data-menu-tab]')) swipeStart(e); }}
+      onPointerUp={(e) => { if (!e.target.closest('[data-menu-tab]')) swipeEnd(e, false); }}
+    >
+      <div className="w-full pt-2">
       {/* Móvil: lo esencial */}
-      <div className="lg:hidden flex items-center justify-center gap-1">
+      <div className="lg:hidden flex flex-wrap items-center justify-center gap-1">
         <Button variant="ghost" size="sm" onClick={() => setShowPois(!showPois)} className={mobileChip(showPois)}>
           <MapPin className="w-3 h-3 mr-1" />POI
         </Button>
@@ -108,6 +131,7 @@ export default function MapControlsBar({
             </DropdownMenuItem>
           </DropdownMenuContent>
         </DropdownMenu>
+        {endAction && <div className="ml-1 flex items-center">{endAction}</div>}
       </div>
 
       {/* iPad / escritorio: todas las capas en una barra */}
@@ -156,7 +180,25 @@ export default function MapControlsBar({
         <Button variant="ghost" size="sm" onClick={() => setShowTurnByTurn(!showTurnByTurn)} className={`${chip(showTurnByTurn, true)} shrink-0`} title={en ? 'Recon: turn-by-turn directions' : 'Recon: instrucciones paso a paso'}>
           <NavIcon className="w-3.5 h-3.5" /><span>Recon</span>
         </Button>
+        {endAction && <div className="ml-1 flex shrink-0 items-center border-l border-slate-300/70 pl-2">{endAction}</div>}
       </div>
+      </div>
+      {onToggle && (
+        <button
+          type="button"
+          data-menu-tab
+          onPointerDown={swipeStart}
+          onPointerUp={(e) => swipeEnd(e, true)}
+          onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); onToggle(); } }}
+          aria-expanded={open}
+          aria-label={open ? (en ? 'Hide menu' : 'Ocultar menú') : (en ? 'Show menu' : 'Mostrar menú')}
+          style={{ touchAction: 'none' }}
+          className="mt-1 flex h-[22px] items-center gap-1.5 rounded-b-xl rounded-t-md border border-[#D7DCE3] bg-white/95 px-5 text-[10px] font-bold uppercase tracking-[0.18em] text-[#0F3D7A] shadow-md"
+        >
+          {en ? 'Menu' : 'Menú'}
+          <ChevronDown className={`h-3 w-3 transition-transform ${open ? 'rotate-180' : ''}`} />
+        </button>
+      )}
     </div>
   );
 }

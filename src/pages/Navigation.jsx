@@ -538,6 +538,8 @@ export default function Navigation() {
   const languageRef = useRef(language); languageRef.current = language;
   const [raceMessagesCollapsed, setRaceMessagesCollapsed] = useState(() => { try { return localStorage.getItem('track4race:race-messages-collapsed') === '1'; } catch { return false; } });
   const [isFullscreen, setIsFullscreen] = useState(false);
+  // Barra de capas de arriba: oculta, se abre con la pestaña «Menú».
+  const [controlsOpen, setControlsOpen] = useState(false);
   const [gpsError, setGpsError] = useState(null);
   const [isOffTrack, setIsOffTrack] = useState(false); // Nuevo estado
   const [showKmMarkers, setShowKmMarkers] = useState(true);
@@ -2874,6 +2876,19 @@ export default function Navigation() {
             addPoiDisabled={!currentPosition || isOffTrack || poiTypes.length === 0}
             addPoiTitle={!currentPosition ? (language === 'en' ? 'Waiting for a GPS position' : 'Esperando una posición GPS') : isOffTrack ? (language === 'en' ? 'You must be on the route to add the POI' : 'Debes estar sobre la ruta para añadir el POI') : (language === 'en' ? 'Save this km point and add a POI' : 'Memorizar este PK y añadir un POI')}
             addPoiLabel={t.addPoi}
+            open={controlsOpen}
+            onToggle={() => setControlsOpen((v) => !v)}
+            endAction={isFullscreen ? (
+              <Button
+                variant="ghost"
+                size="sm"
+                onClick={handleFullscreenToggle}
+                className="h-9 shrink-0 px-3 rounded-xl bg-white/90 text-slate-700 hover:text-slate-900 hover:bg-white flex items-center gap-1.5 text-xs font-semibold border border-[#E3E7ED]"
+              >
+                <Minimize className="w-3.5 h-3.5" />
+                <span>{language === 'en' ? 'Exit' : 'Salir'}</span>
+              </Button>
+            ) : null}
           />
           
           {/* Left Controls - RESPONSIVE */}
@@ -2977,16 +2992,6 @@ export default function Navigation() {
                 <Compass className="w-3 h-3 sm:w-5 sm:h-5" />
               </Button>
 
-              {/* Exit Fullscreen - SMALLER */}
-              <Button
-                variant="ghost"
-                size="sm"
-                onClick={handleFullscreenToggle}
-                className="h-7 sm:h-10 px-1.5 sm:px-4 rounded-[14px] bg-white/95 backdrop-blur-sm text-slate-700 hover:text-slate-900 hover:bg-white flex items-center gap-1 sm:gap-2 shadow-md border border-[#E3E7ED]"
-              >
-                <Minimize className="w-3 h-3 sm:w-5 sm:h-5" />
-                <span className="text-xs sm:text-sm">{language === 'en' ? 'Sign out' : 'Salir'}</span>
-              </Button>
             </div>
           )}
 

@@ -904,6 +904,7 @@ export default function ElevationProfile({
       const km = kmAtClientX(g.x);
       setIsSelecting(true); setSelectionStart(km); setSelectionEnd(km);
       try { navigator.vibrate?.(15); } catch { /* sin vibración */ }
+      try { window.getSelection()?.removeAllRanges(); } catch { /* nada seleccionado */ }
     }, LONG_PRESS_MS);
     gesture.current = g;
     panStart.current = { x: clientX, domain: viewDomain || [0, totalDistance] };
@@ -1016,7 +1017,9 @@ export default function ElevationProfile({
       onMouseUp={(e) => { if (Date.now() - lastTouchAt.current > 800) gestureEnd(e); }}
       onMouseLeave={gestureCancel}
 
-      style={{ cursor: isSelecting ? 'col-resize' : 'default' }}
+      // Sin selección de texto ni menú «Copiar / Traducir» al mantener pulsado.
+      style={{ cursor: isSelecting ? 'col-resize' : 'default', WebkitUserSelect: 'none', userSelect: 'none', WebkitTouchCallout: 'none' }}
+      onContextMenu={(e) => e.preventDefault()}
     >
       <ResponsiveContainer width="100%" height="100%">
         <AreaChart data={chartData} margin={{ top: 28, right: 20, left: 0, bottom: 18 }}>
@@ -1136,7 +1139,7 @@ export default function ElevationProfile({
       {!selectionMode && <PoiPopup poi={clickedPoi} poiType={clickedPoiType} onClose={() => setClickedPoi(null)} />}
       {/* Franja de información: debajo del perfil, en la fila de los km. Se va sola a los 4 s. */}
       {info && (
-        <div className="pointer-events-none absolute bottom-0 z-20 flex h-[20px] items-center justify-center" style={{ left: 40, right: 12 }}>
+        <div className="pointer-events-none absolute z-30 flex h-[22px] items-center justify-center" style={{ left: 40, right: 12, bottom: 14 }}>
           <div className="flex max-w-full items-center gap-1.5 overflow-hidden whitespace-nowrap rounded-full px-2.5 py-0.5 text-[11px] tabular-nums text-white shadow"
             style={{ background: 'rgba(15,23,42,0.68)' }}>
             {info.kind === 'point' ? (

@@ -400,3 +400,6 @@ body { font-family: Inter, -apple-system, BlinkMacSystemFont, "SF Pro Text", "Se
 /* Pestaña del chat de carrera: parpadea en rojo con mensajes sin leer. */
 @keyframes t4r-chat-blink { 0%, 100% { background-color: #B42318; } 50% { background-color: #F87171; } }
 .t4r-chat-tab-alert { animation: t4r-chat-blink 1s ease-in-out infinite; }
+
+/* Perfil: mantener pulsado selecciona un tramo, no texto (sin menú del sistema). */
+.navigation-elevation-profile, .navigation-elevation-profile * { -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }

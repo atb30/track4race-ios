@@ -1,0 +1,121 @@
+name: Actualizar servidor (VPS)
+
+# Actualiza track4race.com sin pasos a mano: pasa las pruebas y, si van bien,
+# entra por SSH en el VPS, hace git pull y reconstruye el contenedor.
+# Necesita tres secretos del repositorio (Settings → Secrets and variables →
+# Actions): VPS_HOST, VPS_USER y VPS_SSH_KEY (clave privada solo para esto).
+# Sin esos secretos no hace nada.
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'server/**'
+      - 'src/**'
+      - 'public/**'
+      - 'index.html'
+      - 'package.json'
+      - 'package-lock.json'
+      - 'vite.config.*'
+      - 'Dockerfile'
+      - 'docker-compose*.yml'
+  workflow_dispatch:
+    inputs:
+      modo:
+        description: 'actualizar = git pull y reconstruir · revisar = solo mirar el estado (no cambia nada)'
+        type: choice
+        options: [actualizar, revisar]
+        default: actualizar
+
+permissions:
+  contents: read
+
+concurrency:
+  group: deploy-vps
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - name: ¿Están los secretos?
+        id: secrets
+        env:
+          HOST: ${{ secrets.VPS_HOST }}
+          KEY: ${{ secrets.VPS_SSH_KEY }}
+        run: |
+          if [ -z "$HOST" ] || [ -z "$KEY" ]; then
+            echo "Faltan VPS_HOST / VPS_SSH_KEY: no se actualiza el servidor." >> "$GITHUB_STEP_SUMMARY"
+            echo "ready=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "ready=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      - uses: actions/checkout@v4
+        if: steps.secrets.outputs.ready == 'true'
+
+      - uses: actions/setup-node@v4
+        if: steps.secrets.outputs.ready == 'true'
+        with:
+          node-version: 22
+
+      - name: Pruebas antes de tocar el servidor
+        if: steps.secrets.outputs.ready == 'true' && inputs.modo != 'revisar'
+        run: node --test server/test/*.test.mjs src/components/navigation/*.test.mjs
+
+      - name: Conectar por SSH
+        if: steps.secrets.outputs.ready == 'true'
+        env:
+          HOST: ${{ secrets.VPS_HOST }}
+          USER: ${{ secrets.VPS_USER }}
+          KEY: ${{ secrets.VPS_SSH_KEY }}
+        run: |
+          mkdir -p ~/.ssh
+          printf '%s\n' "$KEY" > ~/.ssh/vps
+          chmod 600 ~/.ssh/vps
+          ssh-keyscan -T 15 "$HOST" >> ~/.ssh/known_hosts 2>/dev/null
+          cat > ~/.ssh/config <<EOF
+          Host vps
+            HostName $HOST
+            User ${USER:-root}
+            IdentityFile ~/.ssh/vps
+            ServerAliveInterval 20
+          EOF
+
+      - name: Revisar el estado (no cambia nada)
+        if: steps.secrets.outputs.ready == 'true'
+        run: |
+          ssh vps 'set -e
+            cd /opt/mirat
+            echo "== Versión en el servidor"; git log -1 --format="%h %s (%cr)"
+            echo "== Pendiente de traer"; git fetch -q origin main && git log --oneline HEAD..origin/main | head -30
+            echo "== Contenedores"; docker compose ps
+            echo "== Carpeta de datos"; ls -la data | head -20
+            echo "== Caddy: límites de tamaño"; grep -rn "max_size\|request_body\|/api/" /etc/caddy/Caddyfile 2>/dev/null | head -30 || true
+          '
+
+      - name: Actualizar (git pull y reconstruir)
+        if: steps.secrets.outputs.ready == 'true' && inputs.modo != 'revisar'
+        run: |
+          ssh vps 'set -e
+            cd /opt/mirat
+            before=$(git rev-parse --short HEAD)
+            git pull --ff-only origin main
+            echo "== $before → $(git rev-parse --short HEAD)"
+            docker compose up -d --build
+            sleep 8
+            docker compose ps
+            echo "== Últimos registros"; docker compose logs --tail=40 mirat 2>&1 | tail -40
+          '
+
+      - name: Comprobar que la web responde
+        if: steps.secrets.outputs.ready == 'true' && inputs.modo != 'revisar'
+        run: |
+          for i in 1 2 3 4 5 6; do
+            code=$(curl -s -o /dev/null -w '%{http_code}' https://track4race.com/ || true)
+            echo "Intento $i: HTTP $code"
+            [ "$code" = "200" ] && exit 0
+            sleep 10
+          done
+          echo "La web no responde con 200 tras actualizar" && exit 1

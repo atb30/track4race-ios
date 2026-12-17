@@ -453,27 +453,36 @@ function NavigationPages({ items, renderItem }) {
   return <>{items.map((item, index) => <React.Fragment key={item.id || index}>{renderItem(item)}</React.Fragment>)}</>;
 }
 
-// Tiempo de carrera (primera del equipo, va contando) o diferencia con ella.
-function RaceGapBadge({ gap, language }) {
+// Línea de tiempos de una corredora en «Corredores en ruta»: la cabeza de
+// carrera con su tiempo en movimiento (va contando mientras rueda) y las demás
+// con lo que llevan de la cabeza, de la primera de su equipo y de la anterior.
+function RaceGapLine({ gap, moving, computedAt, teamName, language }) {
+  const en = language === 'en';
   const [, tick] = useState(0);
+  const counting = Boolean(gap?.teamLeader && gap.movingMs != null && moving);
   useEffect(() => {
-    if (!gap?.leader || !gap.start) return undefined;
+    if (!counting) return undefined;
     const timer = window.setInterval(() => tick((n) => n + 1), 1000);
     return () => window.clearInterval(timer);
-  }, [gap?.leader, gap?.start]);
+  }, [counting]);
   if (!gap) return null;
-  if (gap.leader) {
-    if (!gap.start) return null;
-    return (
-      <span className="shrink-0 rounded bg-[#0F3D7A] px-1.5 text-[11px] font-bold tabular-nums text-white" title={language === 'en' ? 'Race time' : 'Tiempo de carrera'}>
-        {formatRaceTime(Date.now() - gap.start)}
-      </span>
-    );
-  }
+  const fmt = (g) => `${g.estimated ? '≈' : ''}${formatGap(g.ms)}`;
+  const movingNow = gap.movingMs != null ? gap.movingMs + (counting ? Math.max(0, Date.now() - computedAt) : 0) : null;
   return (
-    <span className="shrink-0 text-[11px] font-bold tabular-nums text-[#B42318]" title={gap.estimated ? (language === 'en' ? 'Estimated from speed' : 'Estimado por la velocidad') : (language === 'en' ? 'Behind the first of the team' : 'Respecto a la primera del equipo')}>
-      {gap.estimated ? '≈' : ''}{formatGap(gap.gapMs)}
-    </span>
+    <div className="mt-0.5 flex flex-wrap items-center gap-x-1.5 gap-y-0.5 pl-[18px] text-[11px] tabular-nums">
+      {gap.head && (
+        <span className="rounded bg-[#B42318] px-1.5 text-[10px] font-bold uppercase tracking-wide text-white">{en ? 'Race leader' : 'Cabeza'}</span>
+      )}
+      {gap.teamLeader && movingNow != null && (
+        <span className="rounded bg-[#0F3D7A] px-1.5 font-bold text-white" title={en ? 'Moving time (stops not counted)' : 'Tiempo en movimiento (sin paradas)'}>
+          {formatRaceTime(movingNow)}
+        </span>
+      )}
+      {gap.teamLeader && movingNow != null && <span className="text-[#5B6474]">{en ? 'moving' : 'en movimiento'}</span>}
+      {gap.toHead && <span className="font-bold text-[#B42318]">{fmt(gap.toHead)} {en ? 'to leader' : 'de cabeza'}</span>}
+      {gap.toTeam && <span className="font-semibold text-[#0F3D7A]">· {fmt(gap.toTeam)} {en ? `to 1st of ${teamName || 'team'}` : `de la 1ª de ${teamName || 'su equipo'}`}</span>}
+      {gap.toPrev && <span className="text-[#5B6474]">· {fmt(gap.toPrev)} {en ? 'to the one ahead' : 'de la anterior'}</span>}
+    </div>
   );
 }
 
@@ -2151,7 +2160,7 @@ export default function Navigation() {
   const [trailVersion, setTrailVersion] = useState(0);
   const riderGaps = useMemo(() => {
     const store = progressRef.current;
-    if (!progressKey) return new Map();
+    if (!progressKey) return Object.assign(new Map(), { computedAt: Date.now() });
     if (store.key !== progressKey) {
       let data = {};
       try { data = JSON.parse(localStorage.getItem(progressKey) || '{}') || {}; } catch { data = {}; }
@@ -2162,7 +2171,9 @@ export default function Navigation() {
       store.savedAt = Date.now();
       try { localStorage.setItem(progressKey, JSON.stringify(store.data)); } catch { /* sin espacio */ }
     }
-    return computeGaps(ridersOnTrack, store.data);
+    const gaps = computeGaps(ridersOnTrack, store.data);
+    gaps.computedAt = Date.now();
+    return gaps;
   }, [ridersOnTrack, progressKey, trailVersion]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // Como en la tele: al abrir la pantalla se pide una vez al servidor el rastro
@@ -3256,7 +3267,6 @@ export default function Navigation() {
                       <div className="flex items-center gap-2 min-w-0">
                         <span className="h-2.5 w-2.5 shrink-0 rounded-full" style={{ backgroundColor: runner.color || '#3b82f6' }} title={runner.team_name} />
                         <span className="min-w-0 flex-1 truncate text-[13px] font-semibold text-[#111827]" title={runner.device_name}>{runner.device_name}</span>
-                        <RaceGapBadge gap={riderGaps.get(runner.id)} language={language} />
                         <span className={`shrink-0 text-[10px] font-semibold ${runner.position_age_seconds == null ? 'text-slate-400' : runner.position_age_seconds < 20 ? 'text-green-600' : runner.position_age_seconds < 60 ? 'text-amber-600' : 'text-slate-500'}`}>
                           {runner.position_age_seconds == null ? (language === 'en' ? 'No signal' : 'Sin señal')
                             : runner.position_age_seconds < 20 ? (language === 'en' ? 'Live' : 'En directo')
@@ -3266,6 +3276,8 @@ export default function Navigation() {
                         </span>
                         <span className="shrink-0 whitespace-nowrap text-[13px] font-bold tabular-nums text-[#111827]">{(runner.distanceToFinish / 1000).toFixed(1)}<span className="ml-0.5 text-[11px] font-normal text-[#5B6474]">km</span></span>
                       </div>
+                      {/* Tiempos: cabeza de carrera, primera del equipo y anterior */}
+                      <RaceGapLine gap={riderGaps.get(runner.id)} moving={Number(runner.speed) >= 3} computedAt={riderGaps.computedAt} teamName={runner.team_name} language={language} />
                       {/* Línea 2: potencia · pulso · cadencia · seguir */}
                       <div className="mt-0.5 flex items-center gap-2 pl-[18px] min-w-0">
                         <span className="min-w-0 flex-1 truncate text-[11px] tabular-nums text-[#5B6474]">

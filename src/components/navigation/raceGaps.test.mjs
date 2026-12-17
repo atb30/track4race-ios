@@ -18,10 +18,11 @@ test('tiempo de carrera de la primera y segundos de las demás respecto a ella',
     { id: 'B', team_id: 't', distanceOnTrack: 5700, fix_time_ms: now },
   ];
   const gaps = computeGaps(riders, history, now);
-  assert.equal(gaps.get('A').leader, true);
-  assert.ok(Math.abs(gaps.get('A').raceTimeMs - 570_000) <= 30_000, String(gaps.get('A').raceTimeMs));
-  assert.equal(gaps.get('B').estimated, false);
-  assert.ok(Math.abs(gaps.get('B').gapMs - 30_000) < 1500, String(gaps.get('B').gapMs));
+  assert.equal(gaps.get('A').head, true);
+  assert.ok(Math.abs(gaps.get('A').movingMs - 600_000) <= 30_000, String(gaps.get('A').movingMs));
+  assert.equal(gaps.get('B').toHead.estimated, false);
+  assert.ok(Math.abs(gaps.get('B').toHead.ms - 30_000) < 1500, String(gaps.get('B').toHead.ms));
+  assert.equal(gaps.get('B').toPrev, undefined); // la anterior es la cabeza: no se repite
 });
 
 test('sin histórico: estimación por velocidad, marcada como aproximada', () => {
@@ -31,21 +32,40 @@ test('sin histórico: estimación por velocidad, marcada como aproximada', () =>
     { id: 'B', team_id: 't', distanceOnTrack: 19000, speed: 36, fix_time_ms: now },
   ];
   const gaps = computeGaps(riders, {}, now);
-  assert.equal(gaps.get('A').raceTimeMs, null);
-  assert.equal(gaps.get('B').estimated, true);
-  assert.ok(Math.abs(gaps.get('B').gapMs - 100_000) < 1000);
+  assert.equal(gaps.get('A').movingMs, null);
+  assert.equal(gaps.get('B').toHead.estimated, true);
+  assert.ok(Math.abs(gaps.get('B').toHead.ms - 100_000) < 1000);
 });
 
-test('cada equipo con su primera', () => {
+test('cabeza de carrera, primera de cada equipo y la anterior', () => {
   const riders = [
-    { id: 'A', team_id: 'x', distanceOnTrack: 5000 },
-    { id: 'B', team_id: 'y', distanceOnTrack: 4900 },
-    { id: 'C', team_id: 'x', distanceOnTrack: 4800 },
+    { id: 'A', team_id: 'x', distanceOnTrack: 5000, speed: 36 },
+    { id: 'B', team_id: 'y', distanceOnTrack: 4900, speed: 36 },
+    { id: 'C', team_id: 'y', distanceOnTrack: 4800, speed: 36 },
+    { id: 'D', team_id: 'x', distanceOnTrack: 4700, speed: 36 },
   ];
   const gaps = computeGaps(riders, {}, T0);
-  assert.equal(gaps.get('A').leader, true);
-  assert.equal(gaps.get('B').leader, true);
-  assert.equal(gaps.get('C').leader, false);
+  assert.equal(gaps.get('A').head, true);
+  assert.equal(gaps.get('B').teamLeader, true);
+  assert.equal(gaps.get('B').toTeam, undefined);
+  // C: de la cabeza (200 m → 20 s), de la 1ª de su equipo B (100 m → 10 s) y de la anterior (B, 10 s).
+  assert.ok(Math.abs(gaps.get('C').toHead.ms - 20_000) < 500);
+  assert.ok(Math.abs(gaps.get('C').toTeam.ms - 10_000) < 500);
+  assert.ok(Math.abs(gaps.get('C').toPrev.ms - 10_000) < 500);
+  // D es de la cabeza: sin «de su equipo» (sería lo mismo); anterior C a 100 m.
+  assert.equal(gaps.get('D').toTeam, undefined);
+  assert.ok(Math.abs(gaps.get('D').toPrev.ms - 10_000) < 500);
+});
+
+test('tiempo en movimiento sin contar paradas', () => {
+  // Sale a 10 m/s, para 5 min en el km 3 y sigue.
+  let history = {};
+  let t = T0;
+  for (let d = 0; d <= 3000; d += 50) { history = recordProgress(history, [{ id: 'A', distanceOnTrack: d, fix_time_ms: t }], t); t += 5000; }
+  t += 300_000;
+  for (let d = 3050; d <= 6000; d += 50) { history = recordProgress(history, [{ id: 'A', distanceOnTrack: d, fix_time_ms: t }], t); t += 5000; }
+  const gaps = computeGaps([{ id: 'A', distanceOnTrack: 6000, fix_time_ms: t - 5000, speed: 0 }], history, t);
+  assert.ok(Math.abs(gaps.get('A').movingMs - 600_000) < 15_000, String(gaps.get('A').movingMs));
 });
 
 test('interpolación y formatos', () => {
@@ -71,9 +91,9 @@ test('rastro del servidor: abre a mitad de carrera y da el tiempo exacto', async
     { id: 'A', team_id: 't', distanceOnTrack: 12000, fix_time_ms: now },
     { id: 'B', team_id: 't', distanceOnTrack: 11400, fix_time_ms: now },
   ], history, now);
-  assert.ok(Math.abs(gaps.get('A').raceTimeMs - 1200_000) < 16_000, String(gaps.get('A').raceTimeMs));
-  assert.equal(gaps.get('B').estimated, false);
-  assert.ok(Math.abs(gaps.get('B').gapMs - 60_000) < 2000, String(gaps.get('B').gapMs));
+  assert.ok(Math.abs(gaps.get('A').movingMs - 1200_000) < 16_000, String(gaps.get('A').movingMs));
+  assert.equal(gaps.get('B').toHead.estimated, false);
+  assert.ok(Math.abs(gaps.get('B').toHead.ms - 60_000) < 2000, String(gaps.get('B').toHead.ms));
 });
 
 test('rastro situado sobre la ruta', async () => {

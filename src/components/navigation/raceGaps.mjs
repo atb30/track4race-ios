@@ -64,42 +64,79 @@ function startOf(entry) {
   let i = -1;
   for (let k = 0; k < s.length; k++) if (s[k][1] <= START_ZONE_M) i = k;
   if (i < 0) return entry?.start || null;
-  const [t1, d1] = s[i];
-  const next = s[i + 1];
+  // Desde ese punto, hacia atrás mientras venía rodando: el primero de la salida.
+  let k = i;
+  while (k > 0 && s[k][1] > s[k - 1][1] && (s[k][1] - s[k - 1][1]) / ((s[k][0] - s[k - 1][0]) / 1000) >= 3 / 3.6) k--;
+  const [t1, d1] = s[k];
+  const next = s[k + 1];
   if (!next || next[0] <= t1 || next[1] <= d1) return t1;
-  const v = (next[1] - d1) / (next[0] - t1);
-  const back = d1 / v;
-  const prev = s[i - 1];
-  return Math.max(prev ? prev[0] : -Infinity, t1 - back);
+  return t1 - d1 / ((next[1] - d1) / (next[0] - t1));
+}
+
+// Tiempo en movimiento desde la salida: no cuenta los ratos parados (tramos
+// a menos de 3 km/h) ni, en directo, si ahora mismo está parada.
+const MOVING_MS = 3 / 3.6;
+function movingTimeOf(entry, rider, now) {
+  const start = startOf(entry);
+  const s = (entry?.samples || []).filter(([t]) => !start || t >= start);
+  if (!start || !s.length) return null;
+  let total = 0;
+  let prev = [start, 0];
+  for (const cur of s) {
+    const dt = (cur[0] - prev[0]) / 1000, dd = cur[1] - prev[1];
+    if (dt > 0 && dd / dt >= MOVING_MS) total += dt * 1000;
+    prev = cur;
+  }
+  const sinceLast = now - prev[0];
+  if (Number(rider?.speed) >= 3 && sinceLast > 0 && sinceLast < 60_000) total += sinceLast;
+  return total;
+}
+
+// Lo que hace que `ahead` pasó por el punto donde está `rider` (como en la tele),
+// o una estimación por la velocidad si no hay histórico de ese tramo.
+function gapBetween(ahead, rider, history, now) {
+  const d = Number(rider.distanceOnTrack);
+  const t = finite(rider.fix_time_ms) ? Number(rider.fix_time_ms) : now;
+  const entry = history?.[ahead.id];
+  const passed = timeAtDistance(entry?.samples, d);
+  if (passed !== null) return { ms: Math.max(0, t - passed), estimated: false };
+  const meters = Math.max(0, Number(ahead.distanceOnTrack) - d);
+  return { ms: (meters / speedOf(entry, ahead)) * 1000, estimated: true };
 }
 
 /**
  * @param riders corredoras en ruta, ya ordenadas por cercanía a meta
- * @returns Map id → { leader, raceTimeMs?, gapMs?, estimated }
+ * @returns Map id → {
+ *   head: es la cabeza de carrera (la primera de todas),
+ *   teamLeader: es la primera de su equipo,
+ *   start, movingMs: salida y tiempo en movimiento (cabeza y primeras de equipo),
+ *   toHead, toTeam, toPrev: { ms, estimated } respecto a la cabeza, a la primera
+ *     de su equipo (si no es la cabeza) y a la que va justo delante
+ * }
  */
 export function computeGaps(riders, history, now = Date.now()) {
   const out = new Map();
+  const list = riders || [];
+  const head = list[0];
   const leaders = new Map(); // equipo → primera
-  for (const r of riders || []) {
+  list.forEach((r, index) => {
     const team = r.team_id || 'unassigned';
-    const leader = leaders.get(team);
-    if (!leader) {
-      leaders.set(team, r);
-      const start = startOf(history?.[r.id]);
-      out.set(r.id, { leader: true, start: start || null, raceTimeMs: start ? Math.max(0, now - start) : null });
-      continue;
+    const teamLeader = !leaders.has(team);
+    if (teamLeader) leaders.set(team, r);
+    const info = { head: index === 0, teamLeader };
+    if (teamLeader) {
+      info.start = startOf(history?.[r.id]);
+      info.movingMs = movingTimeOf(history?.[r.id], r, now);
     }
-    const d = Number(r.distanceOnTrack);
-    const t = finite(r.fix_time_ms) ? Number(r.fix_time_ms) : now;
-    const leaderEntry = history?.[leader.id];
-    const passed = timeAtDistance(leaderEntry?.samples, d);
-    if (passed !== null) {
-      out.set(r.id, { leader: false, gapMs: Math.max(0, t - passed), estimated: false });
-    } else {
-      const meters = Math.max(0, Number(leader.distanceOnTrack) - d);
-      out.set(r.id, { leader: false, gapMs: (meters / speedOf(leaderEntry, leader)) * 1000, estimated: true });
+    if (index > 0) {
+      info.toHead = gapBetween(head, r, history, now);
+      const myLeader = leaders.get(team);
+      if (!teamLeader && myLeader !== head) info.toTeam = gapBetween(myLeader, r, history, now);
+      const prev = list[index - 1];
+      if (prev !== head) info.toPrev = gapBetween(prev, r, history, now);
     }
-  }
+    out.set(r.id, info);
+  });
   return out;
 }
 

@@ -55,3 +55,33 @@ test('interpolación y formatos', () => {
   assert.equal(formatGap(83_000), '+1:23');
   assert.equal(formatRaceTime(5_025_000), '1:23:45');
 });
+
+test('rastro del servidor: abre a mitad de carrera y da el tiempo exacto', async () => {
+  const { mergeTrail } = await import('./raceGaps.mjs');
+  // A salió a las 10:00 a 10 m/s; B 60 s después. La pantalla se abre a los 20 min.
+  const now = T0 + 1200_000;
+  const trailA = []; const trailB = [];
+  for (let s = -60; s <= 1200; s += 15) trailA.push([T0 + s * 1000, Math.max(0, s) * 10]);
+  for (let s = -60; s <= 1200; s += 15) trailB.push([T0 + s * 1000, Math.max(0, s - 60) * 10]);
+  // Un punto mal situado en la otra pasada de una ida y vuelta.
+  trailA.splice(20, 0, [T0 + 240_000 + 1, 30000]);
+  let history = mergeTrail({}, 'A', trailA);
+  history = mergeTrail(history, 'B', trailB);
+  const gaps = computeGaps([
+    { id: 'A', team_id: 't', distanceOnTrack: 12000, fix_time_ms: now },
+    { id: 'B', team_id: 't', distanceOnTrack: 11400, fix_time_ms: now },
+  ], history, now);
+  assert.ok(Math.abs(gaps.get('A').raceTimeMs - 1200_000) < 16_000, String(gaps.get('A').raceTimeMs));
+  assert.equal(gaps.get('B').estimated, false);
+  assert.ok(Math.abs(gaps.get('B').gapMs - 60_000) < 2000, String(gaps.get('B').gapMs));
+});
+
+test('rastro situado sobre la ruta', async () => {
+  const { projectTrail } = await import('./raceGaps.mjs');
+  // Ruta recta hacia el norte de 5 km, un punto cada 100 m.
+  const wps = Array.from({ length: 51 }, (_, i) => ({ lat: 40 + (i * 100) / 110540, lng: -5, distance: i / 10 }));
+  const trail = [[1, 40 + 1000 / 110540, -5 + 20 / 85000], [2, 40 + 2500 / 110540, -5], [3, 41, -5]];
+  const out = projectTrail(trail, wps);
+  assert.equal(out.length, 2);
+  assert.ok(Math.abs(out[0][1] - 1000) < 5 && Math.abs(out[1][1] - 2500) < 5, JSON.stringify(out));
+});

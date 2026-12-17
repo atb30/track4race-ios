@@ -1,5 +1,6 @@
 import React, { useState, useEffect, useCallback, useRef, useMemo } from "react";
 import { GpxTrack, Poi, PoiType, LiveLocation, Team } from "@/entities/all"; import { useAuth } from "@/lib/AuthContext";
+import { base44 } from "@/api/base44Client";
 import { getTraccarData } from "@/functions/getTraccarData";
 import { useLiveRunners } from "@/lib/useLiveRunners";
 import { getWeatherData } from "@/functions/getWeatherData";
@@ -23,7 +24,7 @@ import DraggablePanel from "../components/navigation/DraggablePanel";
 import RunnerFloatingCard from "../components/navigation/RunnerFloatingCard";
 import { staffRaceKey, staffTone } from "../components/navigation/StaffChatCard";
 import RaceChatCard, { fetchRaceChatSummary } from "../components/navigation/RaceChatCard";
-import { computeGaps, formatGap, formatRaceTime, recordProgress } from "../components/navigation/raceGaps.mjs";
+import { computeGaps, formatGap, formatRaceTime, mergeTrail, projectTrail, recordProgress } from "../components/navigation/raceGaps.mjs";
 import ElevationProfile from "../components/navigation/ElevationProfile";
 import ElevationSegmentViewer from "../components/navigation/ElevationSegmentViewer";
 import WeatherPanel from "../components/navigation/WeatherPanel";
@@ -2147,6 +2148,7 @@ export default function Navigation() {
   // dispositivo para no perderlo al recargar.
   const progressKey = activeTrack?.id ? `track4race:progress:${activeTrack.id}` : null;
   const progressRef = useRef({ key: null, data: {}, savedAt: 0 });
+  const [trailVersion, setTrailVersion] = useState(0);
   const riderGaps = useMemo(() => {
     const store = progressRef.current;
     if (!progressKey) return new Map();
@@ -2161,7 +2163,36 @@ export default function Navigation() {
       try { localStorage.setItem(progressKey, JSON.stringify(store.data)); } catch { /* sin espacio */ }
     }
     return computeGaps(ridersOnTrack, store.data);
-  }, [ridersOnTrack, progressKey]);
+  }, [ridersOnTrack, progressKey, trailVersion]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  // Como en la tele: al abrir la pantalla se pide una vez al servidor el rastro
+  // reciente de cada corredora (dónde estuvo cada 15 s) y se sitúa sobre la
+  // ruta. Así la diferencia es «lo que hace que la primera pasó por aquí»
+  // aunque se abra con la carrera empezada. Después sigue con las posiciones en vivo.
+  const trailsAskedRef = useRef(new Set());
+  const riderIdsKey = ridersOnTrack.map((r) => r.id).sort().join(',');
+  useEffect(() => {
+    if (!progressKey || !riderIdsKey || !isNetworkOnline || !activeTrack?.waypoints?.length) return;
+    const ids = riderIdsKey.split(',').filter((id) => !trailsAskedRef.current.has(`${progressKey}:${id}`));
+    if (!ids.length) return;
+    ids.forEach((id) => trailsAskedRef.current.add(`${progressKey}:${id}`));
+    let cancelled = false;
+    base44.functions.invoke('liveTrail', { ids })
+      .then((response) => {
+        const trails = response?.data?.trails || {};
+        const store = progressRef.current;
+        if (cancelled || store.key !== progressKey) return;
+        let data = store.data;
+        for (const [id, trail] of Object.entries(trails)) {
+          const points = projectTrail(trail, activeTrack.waypoints);
+          if (points.length) data = mergeTrail(data, id, points);
+        }
+        store.data = data;
+        setTrailVersion((v) => v + 1);
+      })
+      .catch(() => { ids.forEach((id) => trailsAskedRef.current.delete(`${progressKey}:${id}`)); });
+    return () => { cancelled = true; };
+  }, [progressKey, riderIdsKey, isNetworkOnline]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // POIs al momento: si otro miembro añade o cambia un POI del track, aparece
   // aquí en unos segundos sin recargar (se pregunta al servidor cada 8 s).

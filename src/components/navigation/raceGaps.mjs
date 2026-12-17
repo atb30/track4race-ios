@@ -57,6 +57,22 @@ function speedOf(entry, rider) {
   return kmh > 5 ? kmh / 3.6 : 30 / 3.6;
 }
 
+// Hora de salida: su último punto en la zona de salida, llevado atrás hasta el
+// metro 0 con la velocidad a la que salió de ella.
+function startOf(entry) {
+  const s = entry?.samples || [];
+  let i = -1;
+  for (let k = 0; k < s.length; k++) if (s[k][1] <= START_ZONE_M) i = k;
+  if (i < 0) return entry?.start || null;
+  const [t1, d1] = s[i];
+  const next = s[i + 1];
+  if (!next || next[0] <= t1 || next[1] <= d1) return t1;
+  const v = (next[1] - d1) / (next[0] - t1);
+  const back = d1 / v;
+  const prev = s[i - 1];
+  return Math.max(prev ? prev[0] : -Infinity, t1 - back);
+}
+
 /**
  * @param riders corredoras en ruta, ya ordenadas por cercanía a meta
  * @returns Map id → { leader, raceTimeMs?, gapMs?, estimated }
@@ -69,7 +85,7 @@ export function computeGaps(riders, history, now = Date.now()) {
     const leader = leaders.get(team);
     if (!leader) {
       leaders.set(team, r);
-      const start = history?.[r.id]?.start;
+      const start = startOf(history?.[r.id]);
       out.set(r.id, { leader: true, start: start || null, raceTimeMs: start ? Math.max(0, now - start) : null });
       continue;
     }
@@ -99,4 +115,67 @@ export function formatGap(ms) {
   const s = Math.max(0, Math.round(ms / 1000));
   if (s < 60) return `+${s} s`;
   return `+${formatRaceTime(s * 1000)}`;
+}
+
+/**
+ * Añade al histórico de una corredora su rastro del servidor (puntos [hora,
+ * distancia en la ruta], ya situados sobre el track). Se queda con la pasada
+ * actual: yendo hacia atrás en el tiempo, la distancia solo puede bajar (con
+ * 50 m de margen por el GPS); un punto situado en otra pasada de la ruta (ida
+ * y vuelta, bucles) se descarta. La salida es su último paso por la zona de salida.
+ */
+export function mergeTrail(history, id, points) {
+  const own = history?.[id]?.samples || [];
+  const all = [...own, ...(points || []).filter((p) => p && finite(p[0]) && finite(p[1]))]
+    .sort((a, b) => a[0] - b[0]);
+  const clean = [];
+  let ceiling = Infinity;
+  for (let i = all.length - 1; i >= 0; i--) {
+    const [t, d] = all[i];
+    if (clean.length && clean[0][0] === t) continue;
+    if (d > ceiling + 50) continue;
+    clean.unshift([t, Math.min(d, ceiling)]);
+    ceiling = Math.min(d, ceiling);
+  }
+  let start = history?.[id]?.start || null;
+  for (const [t, d] of clean) if (d <= START_ZONE_M && (!start || t > start)) start = t;
+  return { ...history, [id]: { samples: clean.slice(-MAX_SAMPLES), start } };
+}
+
+/**
+ * Sitúa un rastro [[hora, lat, lng], …] sobre la ruta (waypoints con lat, lng y
+ * distance en km) y devuelve [[hora, metros desde la salida], …]. Busca cada
+ * punto cerca del anterior (la corredora avanza), así es rápido y no salta a
+ * otra pasada de una ida y vuelta. Puntos a más de 200 m de la ruta se ignoran.
+ */
+export function projectTrail(trail, waypoints, maxOffM = 200) {
+  const wp = (waypoints || []).filter((p) => finite(p.lat) && finite(p.lng) && finite(p.distance));
+  if (wp.length < 2 || !trail?.length) return [];
+  const lat0 = (wp[0].lat * Math.PI) / 180;
+  const kx = 111320 * Math.cos(lat0), ky = 110540;
+  const xs = wp.map((p) => p.lng * kx), ys = wp.map((p) => p.lat * ky);
+  const nearest = (x, y, from, to) => {
+    let best = null;
+    for (let i = Math.max(0, from); i < Math.min(wp.length - 1, to); i++) {
+      const dx = xs[i + 1] - xs[i], dy = ys[i + 1] - ys[i];
+      const len = dx * dx + dy * dy;
+      const t = len ? Math.max(0, Math.min(1, ((x - xs[i]) * dx + (y - ys[i]) * dy) / len)) : 0;
+      const ex = xs[i] + t * dx - x, ey = ys[i] + t * dy - y;
+      const off = Math.sqrt(ex * ex + ey * ey);
+      if (!best || off < best.off - 1) best = { i, off, d: (wp[i].distance + (wp[i + 1].distance - wp[i].distance) * t) * 1000 };
+    }
+    return best;
+  };
+  const out = [];
+  let prev = null;
+  for (const [t, lat, lng] of trail) {
+    if (!finite(t) || !finite(lat) || !finite(lng)) continue;
+    const x = lng * kx, y = lat * ky;
+    let hit = prev !== null ? nearest(x, y, prev - 30, prev + 600) : null;
+    if (!hit || hit.off > maxOffM) hit = nearest(x, y, 0, wp.length);
+    if (!hit || hit.off > maxOffM) continue;
+    prev = hit.i;
+    out.push([t, hit.d]);
+  }
+  return out;
 }

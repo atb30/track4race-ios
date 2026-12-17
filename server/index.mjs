@@ -10,6 +10,7 @@ import { canManageRunners, handleTeamRunnersFunction, teamsForUser, userCanManag
 import { TraccarLive } from './liveTraccar.mjs';
 import { ActiveRoutes, SseHub, allowedTeamIds, buildLookups, filterForUser, historyRecord, mapRunner, telemetryNumber } from './liveRunners.mjs';
 import { RunnerHistory } from './runnerHistory.mjs';
+import { LiveTrail } from './liveTrail.mjs';
 import { ActivityStore, CURVE_DURATIONS, downsample, withTrainingLoad } from './activities.mjs';
 import { DEVICE_ID, SensorControl } from './sensorControl.mjs';
 import { DIRECTOR_QUICK, STAFF_QUICK, raceKeyOf, streamAudio } from './staffChat.mjs';
@@ -268,7 +269,12 @@ async function backfillActivities(hours = Number(process.env.ACTIVITY_BACKFILL_H
   const from = to - hours * 3600 * 1000;
   for (const device of traccarLive.devices.values()) {
     if (!activityOwner(device, lookups)) continue;
-    try { recordActivities(await traccarLive.positionsBetween(device.id, from, to)); }
+    try {
+      const positions = await traccarLive.positionsBetween(device.id, from, to);
+      recordActivities(positions);
+      // Las mismas posiciones rellenan el rastro tras un reinicio (solo las últimas horas).
+      recordTrail(positions.filter((p) => to - Date.parse(p.fixTime || p.deviceTime || '') < liveTrail.keepMs));
+    }
     catch (error) { console.warn(`Actividades (recuperar ${device.uniqueId}):`, error.message); }
   }
 }
@@ -288,6 +294,15 @@ function broadcastDevices(deviceIds) {
   if (!sseHub.clients.size) return;
   sseHub.broadcastRunners(liveRunnersFor(deviceIds), readDbCached().lookups.teams);
 }
+// Rastro en memoria para las diferencias entre corredoras (ver liveTrail.mjs).
+const liveTrail = new LiveTrail();
+function recordTrail(positions) {
+  const { lookups } = readDbCached();
+  for (const position of positions || []) {
+    const runner = mapRunner(traccarLive.devices.get(position.deviceId), position, lookups);
+    if (runner?.fix_time_ms) liveTrail.add(runner.id, runner.fix_time_ms, Number(runner.latitude), Number(runner.longitude));
+  }
+}
 function recordHistory(positions) {
   const routeIds = activeRoutes.list(sseHub.activeRouteIds());
   if (!routeIds.length) return;
@@ -303,6 +318,7 @@ if (traccarLive.configured && process.env.NODE_ENV !== 'test') {
   traccarLive.on('devices', broadcastDevices);
   traccarLive.on('history', recordHistory);
   traccarLive.on('history', recordActivities);
+  traccarLive.on('history', recordTrail);
   activityStore.init().start();
   traccarLive.start();
   backfillActivities().catch((error) => console.warn('Actividades:', error.message));
@@ -563,6 +579,16 @@ async function functionsApi(req, res, user, name) {
     }
   }
 
+  if (name === 'liveTrail') {
+    // Rastro reciente de las corredoras pedidas (solo las que este usuario ve).
+    const input = await body(req);
+    const visible = new Set(filterForUser(liveRunnersFor(), user, readDbCached().lookups.teams).map((r) => r.id));
+    const trails = {};
+    for (const id of (Array.isArray(input.ids) ? input.ids : []).slice(0, 60)) {
+      if (visible.has(id)) trails[id] = liveTrail.get(id, Number(input.since) || 0);
+    }
+    return json(res, 200, { trails, step_ms: liveTrail.stepMs, now: Date.now() });
+  }
   if (name === 'raceChat') {
     // Chat de carrera de la dirección: una sala por equipo y track con todo el staff.
     const input = await body(req);

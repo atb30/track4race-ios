@@ -245,8 +245,19 @@ export default function VectorMapView({
       // Al terminar cada gesto se reinicia la cuenta para volver a seguirte.
       map.on("moveend", userMoved);
 
+      // Créditos del mapa plegados al abrir: solo la «i»; al tocarla se despliegan.
+      const collapseAttribution = () => {
+        const el = containerRef.current?.querySelector(".maplibregl-ctrl-attrib");
+        if (!el) return;
+        el.classList.remove("maplibregl-compact-show");
+        el.removeAttribute("open");
+      };
+      map.once("idle", collapseAttribution);
+      map.once("resize", () => window.setTimeout(collapseAttribution, 0));
+
       map.on("load", () => {
         if (!map.hasImage("t4r-arrow")) map.addImage("t4r-arrow", arrowImage(), { pixelRatio: 2 });
+        collapseAttribution();
         addBuildings3d(map);
         setReady(true);
         callbacksRef.current.onMapReady?.(leafletLikeAdapter(map));

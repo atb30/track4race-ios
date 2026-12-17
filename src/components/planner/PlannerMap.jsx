@@ -132,7 +132,14 @@ const PlannerMap = forwardRef(function PlannerMap({
       observer = new ResizeObserver(() => map.resize());
       observer.observe(containerRef.current);
 
+      // Créditos del mapa plegados al abrir: solo la «i».
+      const collapseAttribution = () => {
+        const el = containerRef.current?.querySelector(".maplibregl-ctrl-attrib");
+        if (el) { el.classList.remove("maplibregl-compact-show"); el.removeAttribute("open"); }
+      };
+      map.once("idle", collapseAttribution);
       map.on("load", () => {
+        collapseAttribution();
         if (cancelled) return;
         if (!map.hasImage("pl-arrow")) map.addImage("pl-arrow", arrowImage(), { pixelRatio: 2 });
         map.addSource("pl-sat", { type: "raster", tiles: SATELLITE_TILES, tileSize: 256, attribution: "© Google" });

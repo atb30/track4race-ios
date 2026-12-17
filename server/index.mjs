@@ -225,6 +225,61 @@ function raceChatTeams(db, user, requested) {
   return [...new Set((db.Runner || []).filter((r) => r.member_type === 'staff' && r.is_active !== false && allowed.has(r.team_id)).map((r) => r.team_id))].slice(0, 10);
 }
 
+// ---- Chat de carrera: a qué carrera escribe cada miembro del staff -------------
+// Por cercanía: la ruta activa de su equipo que pasa más cerca de su posición
+// GPS. Para que no salte de chat donde se cruzan dos rutas, solo cambia si la
+// otra está más de 1 km más cerca que la que ya tenía ese día.
+const trackGeo = new Map(); // id → { stamp, pts: [[lat, lng], …] } (muestreo)
+function trackPoints(track) {
+  const stamp = `${track.updated_date || ''}:${track.waypoints?.length || 0}`;
+  const cached = trackGeo.get(track.id);
+  if (cached?.stamp === stamp) return cached.pts;
+  const wps = (track.waypoints || []).filter((p) => Number.isFinite(Number(p.lat)) && Number.isFinite(Number(p.lng)));
+  const step = Math.max(1, Math.floor(wps.length / 3000));
+  const pts = wps.filter((_, i) => i % step === 0).map((p) => [Number(p.lat), Number(p.lng)]);
+  trackGeo.set(track.id, { stamp, pts });
+  return pts;
+}
+function metersToTrack(pts, lat, lng) {
+  const kx = 111320 * Math.cos((lat * Math.PI) / 180), ky = 110540;
+  let best = Infinity;
+  for (const [plat, plng] of pts) {
+    const dx = (plng - lng) * kx, dy = (plat - lat) * ky;
+    const d = dx * dx + dy * dy;
+    if (d < best) best = d;
+  }
+  return Math.sqrt(best);
+}
+// Igual que staffRaceKey() en la app: la carrera, o la ruta y el día.
+const raceKeyForTrack = (track) => (track.race_id ? `race:${track.race_id}` : `route:${track.id}:${new Date().toISOString().slice(0, 10)}`);
+const staffRouteChoice = new Map(); // dispositivo → { key, day }
+function staffRaceRoom(db, member, deviceId, { create = false } = {}) {
+  const lower = (v) => String(v || '').toLowerCase();
+  const team = (db.Team || []).find((t) => t.id === member.team_id);
+  const emails = new Set((team?.allowed_user_emails || []).map(lower));
+  const tracks = (db.GpxTrack || []).filter((t) => (t.is_active === true || t.is_active === 'true')
+    && (!t.allowed_user_emails?.length || t.allowed_user_emails.some((e) => emails.has(lower(e)))));
+  const day = new Date().toISOString().slice(0, 10);
+  const prev = staffRouteChoice.get(deviceId);
+  const prevKey = prev?.day === day ? prev.key : null;
+  let key = null;
+  const live = liveRunnersFor().find((r) => String(r.device_imei || '').trim().toUpperCase() === deviceId);
+  const lat = Number(live?.latitude), lng = Number(live?.longitude);
+  if (tracks.length && Number.isFinite(lat) && Number.isFinite(lng) && (lat || lng)) {
+    const ranked = tracks.map((t) => ({ key: raceKeyForTrack(t), d: metersToTrack(trackPoints(t), lat, lng) })).sort((a, b) => a.d - b.d);
+    const kept = prevKey && ranked.find((r) => r.key === prevKey);
+    key = kept && kept.d - ranked[0].d < 1000 ? kept.key : ranked[0].key;
+  } else if (prevKey) key = prevKey;
+  else if (tracks.length === 1) key = raceKeyForTrack(tracks[0]);
+  if (key) {
+    staffRouteChoice.set(deviceId, { key, day });
+    return raceChat.room(member.team_id, key, true);
+  }
+  // Sin rutas activas ni posición: la última sala del equipo.
+  return raceChat.currentRoom(member.team_id, { recentOnly: true })
+    || (create ? raceChat.room(member.team_id, 'general', true) : raceChat.currentRoom(member.team_id));
+}
+
 // ---- Modo carrera (organizador, equipos con código y mensajes) ----------------
 const raceApi = createRaceApi({
   store: raceStore, readDb, writeDb, json, body,
@@ -597,7 +652,8 @@ async function functionsApi(req, res, user, name) {
     const teamIds = raceChatTeams(chatDb, user, input.team_ids);
     if (!teamIds.length) return json(res, 200, { teams: [], quick: DIRECTOR_QUICK, messages: [], summary: { unread: 0, last: null }, now: Date.now() });
     if (input.action === 'summary') {
-      const rooms = teamIds.map((t) => raceChat.room(t, raceKey)).filter(Boolean);
+      // Con la navegación abierta la sala de esa ruta ya queda activa.
+      const rooms = teamIds.map((t) => raceChat.touch(t, raceKey));
       return json(res, 200, { summary: raceChat.summary(rooms), now: Date.now() });
     }
     if (input.action === 'send') {
@@ -813,9 +869,9 @@ const server = http.createServer(async (req, res) => {
         const rider = (readDb().Runner || []).find((r) => same(r.device_id) && r.is_active !== false);
         return json(res, 200, { staff: false, registered: true, name: rider?.name || '', messages: [] });
       }
-      // Chat de carrera del equipo: la sala en curso (o la última que hubo).
-      const recent = raceChat.currentRoom(member.team_id, { recentOnly: true });
-      const room = recent || raceChat.currentRoom(member.team_id);
+      // Chat de la carrera que tiene más cerca (ver staffRaceRoom).
+      const room = staffRaceRoom(readDb(), member, deviceId);
+      const recent = Boolean(room && room.race_key !== 'general');
       if (input.delivered) raceChat.markDevice(room, deviceId, input.delivered, 'delivered');
       if (input.read) raceChat.markDevice(room, deviceId, input.read, 'read');
       const sinceMs = Number(input.since) || 0;
@@ -829,7 +885,7 @@ const server = http.createServer(async (req, res) => {
       const member = staffMemberFor(readDb(), deviceId);
       if (!member) return json(res, 403, { error: 'Este dispositivo no es de un miembro del staff' });
       // Texto, respuesta rápida o mensaje de voz, al chat de carrera de su equipo.
-      const room = raceChat.currentRoom(member.team_id, { recentOnly: true }) || raceChat.room(member.team_id, 'general', true);
+      const room = staffRaceRoom(readDb(), member, deviceId, { create: true });
       const message = raceChat.send(room, {
         sender: 'staff', deviceId, author: member.name, role: member.staff_role || '', kind: input.kind, text: input.text,
         audioBase64: input.audio_base64 || null, audioMime: input.audio_mime, audioDuration: input.audio_duration,

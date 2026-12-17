@@ -181,9 +181,9 @@ const CustomXAxisTick = ({ x, y, payload }) => {
   return (
     <g transform={`translate(${x},${y})`}>
       {/* Fondo translúcido */}
-      <rect x={-22} y={2} width={44} height={16} fill="rgba(255, 255, 255, 0.8)" rx={4} />
+      <rect x={-22} y={-9} width={44} height={16} fill="rgba(255, 255, 255, 0.85)" rx={4} />
       {/* Texto de la etiqueta */}
-      <text x={0} y={13} textAnchor="middle" fill="#1e293b" fontSize={11} fontWeight="bold">
+      <text x={0} y={2} textAnchor="middle" fill="#1e293b" fontSize={11} fontWeight="bold">
         {formattedValue}
       </text>
     </g>);
@@ -1141,7 +1141,7 @@ export default function ElevationProfile({
       {!selectionMode && <PoiPopup poi={clickedPoi} poiType={clickedPoiType} onClose={() => setClickedPoi(null)} />}
       {/* Franja de información: debajo del perfil, en la fila de los km. Se va sola a los 4 s. */}
       {info && (
-        <div className="pointer-events-none absolute z-30 flex h-[22px] items-center justify-center" style={{ left: 40, right: 12, bottom: 13 }}>
+        <div className="pointer-events-none absolute z-30 flex h-[22px] items-center justify-center" style={{ left: 40, right: 12, bottom: 24 }}>
           <div className="flex max-w-full items-center gap-1.5 overflow-hidden whitespace-nowrap rounded-full px-2.5 py-0.5 text-[11px] tabular-nums text-white shadow"
             style={{ background: 'rgba(15,23,42,0.68)' }}>
             {info.kind === 'point' ? (

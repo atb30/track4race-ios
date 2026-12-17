@@ -25,6 +25,23 @@ export default function MapControlsBar({
   // Barra plegable: oculta, solo asoma la pestaña «Menú». Se abre tocándola o
   // deslizando hacia abajo y se cierra deslizando hacia arriba (o con la pestaña).
   const swipe = React.useRef(null);
+  // Abierta, se esconde sola a los 6 s sin tocarla (cada toque reinicia la cuenta).
+  const hideTimer = React.useRef(null);
+  const onToggleRef = React.useRef(onToggle);
+  onToggleRef.current = onToggle;
+  const scheduleHide = React.useCallback(() => {
+    window.clearTimeout(hideTimer.current);
+    hideTimer.current = window.setTimeout(() => {
+      // Con un desplegable abierto (Calles, ajustes…) se espera a que se cierre.
+      if (document.querySelector('[role="menu"]')) { scheduleHide(); return; }
+      onToggleRef.current?.();
+    }, 6000);
+  }, []);
+  React.useEffect(() => {
+    if (open && onToggle) scheduleHide();
+    else window.clearTimeout(hideTimer.current);
+    return () => window.clearTimeout(hideTimer.current);
+  }, [open]); // eslint-disable-line react-hooks/exhaustive-deps
   const swipeStart = (e) => { swipe.current = { y: e.clientY, x: e.clientX }; };
   const swipeEnd = (e, fromTab) => {
     const s0 = swipe.current;
@@ -81,8 +98,8 @@ export default function MapControlsBar({
   return (
     <div
       className="navigation-controls-bar absolute top-0 left-0 z-[1002] flex w-[95vw] max-w-5xl flex-col items-center transition-transform duration-300 ease-out"
-      style={{ transform: `translateY(${open ? '0px' : 'calc(-100% + 26px)'})` }}
-      onPointerDown={(e) => { if (!e.target.closest('[data-menu-tab]')) swipeStart(e); }}
+      style={{ transform: `translateY(${open ? '0px' : 'calc(-100% + 32px)'})` }}
+      onPointerDown={(e) => { if (open) scheduleHide(); if (!e.target.closest('[data-menu-tab]')) swipeStart(e); }}
       onPointerUp={(e) => { if (!e.target.closest('[data-menu-tab]')) swipeEnd(e, false); }}
     >
       <div className="w-full pt-2">
@@ -193,7 +210,7 @@ export default function MapControlsBar({
           aria-expanded={open}
           aria-label={open ? (en ? 'Hide menu' : 'Ocultar menú') : (en ? 'Show menu' : 'Mostrar menú')}
           style={{ touchAction: 'none' }}
-          className="mt-1 flex h-[22px] items-center gap-1.5 rounded-b-xl rounded-t-md border border-[#D7DCE3] bg-white/95 px-5 text-[10px] font-bold uppercase tracking-[0.18em] text-[#0F3D7A] shadow-md"
+          className="mt-1 flex h-7 min-w-[150px] items-center justify-center gap-2 rounded-b-2xl rounded-t-md border border-white/70 bg-white/70 px-10 text-[11px] font-bold uppercase tracking-[0.2em] text-[#0F3D7A] shadow-md backdrop-blur-sm"
         >
           {en ? 'Menu' : 'Menú'}
           <ChevronDown className={`h-3 w-3 transition-transform ${open ? 'rotate-180' : ''}`} />

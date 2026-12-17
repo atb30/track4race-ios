@@ -76,7 +76,7 @@ function Bubble({ message, en }) {
   const audioSrc = message.audio ? `${API_BASE_URL}/api/race-chat/audio/${message.id}?access_token=${encodeURIComponent(token())}` : null;
   return (
     <div className={`flex ${mine ? "justify-end" : "justify-start"}`}>
-      <div className={`max-w-[85%] rounded-2xl px-3 py-2 text-[13px] leading-snug ${mine ? "rounded-br-md bg-[#0F3D7A] text-white" : "rounded-bl-md bg-white/10 text-white"} ${message.pendingSend ? "opacity-60" : ""}`}>
+      <div className={`max-w-[85%] rounded-2xl px-3 py-2 text-[13px] leading-snug ${mine ? "rounded-br-md bg-[#0F3D7A]/90 text-white" : "rounded-bl-md bg-black/55 text-white"} ${message.pendingSend ? "opacity-60" : ""}`}>
         {message.author && (
           <div className={`mb-0.5 text-[10px] font-semibold ${mine ? "text-sky-200" : "text-rose-200"}`}>
             {message.author}{!mine && message.role ? ` · ${message.role}` : ""}
@@ -114,7 +114,7 @@ function RaceChatBody({ raceKey, teamIds, staffCount = 0, title, onClose, langua
   };
 
   return (
-      <div className={`relative flex ${fill ? "h-full" : "max-h-[70vh]"} flex-col overflow-hidden rounded-2xl bg-slate-900/95 text-white shadow-2xl ring-1 ring-white/10 backdrop-blur-md`}>
+      <div className={`relative flex ${fill ? "h-full bg-slate-900/50 backdrop-blur-[3px]" : "max-h-[70vh] bg-slate-900/95 backdrop-blur-md"} flex-col overflow-hidden rounded-2xl text-white shadow-2xl ring-1 ring-white/10`}>
         <span className="absolute inset-y-0 left-0 w-1.5 bg-[#B42318]" aria-hidden="true" />
         <div className="flex items-center gap-2 pl-4 pr-1.5 pt-1.5 pb-1">
           <MessageSquare className="h-4 w-4 shrink-0 text-rose-300" aria-hidden="true" />

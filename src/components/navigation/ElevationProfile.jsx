@@ -219,6 +219,7 @@ export default function ElevationProfile({
   selectionMode: _legacySelectionMode = false, // ya no se usa: se selecciona manteniendo pulsado
   selectedRange = null, // tramo seleccionado { startKm, endKm }
   onSegmentSelect,
+  infoRequest = null, // { a, b, name, nonce }: mostrar la info de un tramo (p. ej. un puerto tocado en la lista)
   colorMode = 'v2'
 }) {
   const selectionMode = false;
@@ -272,6 +273,12 @@ export default function ElevationProfile({
       onPoiClick(poi); // Call the external handler with the full POI object
     }
   }, [onPoiClick]);
+
+  const infoRequestHandler = useRef(null);
+  useEffect(() => {
+    if (infoRequest) infoRequestHandler.current?.(infoRequest);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [infoRequest?.nonce]);
 
   if (!gpxTrack?.waypoints?.length) {
     return null;
@@ -897,10 +904,14 @@ export default function ElevationProfile({
     const max = (v2Segments || []).filter((sg) => sg.toKm > a && sg.fromKm < b).reduce((m, sg) => Math.max(m, sg.maxGrade ?? sg.grade), avg);
     return { kind: 'range', a, b, len, gain, avg, max };
   };
-  const showInfo = (value) => {
+  const showInfo = (value, ms = 4000) => {
     setInfo(value);
     window.clearTimeout(infoTimer.current);
-    if (value) infoTimer.current = window.setTimeout(() => setInfo(null), 4000);
+    if (value) infoTimer.current = window.setTimeout(() => setInfo(null), ms);
+  };
+  // Puerto tocado en la lista de POIs: su información en la franja, un poco más de tiempo.
+  infoRequestHandler.current = (r) => {
+    if (data?.length) showInfo({ ...rangeInfo(r.a, r.b), name: r.name }, 7000);
   };
   const beginGesture = (clientX, clientY) => {
     window.clearTimeout(gesture.current?.timer);
@@ -1164,6 +1175,7 @@ export default function ElevationProfile({
               </>
             ) : (
               <>
+                {info.name && <><b className="font-semibold truncate max-w-[9rem]">{info.name}</b><span className="opacity-50">·</span></>}
                 <b className="font-semibold">km {info.a.toFixed(1)}–{info.b.toFixed(1)}</b>
                 <span className="opacity-50">·</span>{info.len.toFixed(1)} km
                 <span className="opacity-50">·</span>+{Math.round(info.gain)} m

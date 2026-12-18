@@ -1,6 +1,7 @@
 import React, { useState, useEffect, useCallback, useRef, useMemo } from "react";
 import { GpxTrack, Poi, PoiType, LiveLocation, Team } from "@/entities/all"; import { useAuth } from "@/lib/AuthContext";
-import { base44 } from "@/api/base44Client";
+import { base44 } from "@/api/base44Client"
+import { climbRangeForPoi, isMountainPoi } from "@/components/navigation/climbFromPoi.mjs";
 import { getTraccarData } from "@/functions/getTraccarData";
 import { useLiveRunners } from "@/lib/useLiveRunners";
 import { getWeatherData } from "@/functions/getWeatherData";
@@ -1606,6 +1607,18 @@ export default function Navigation() {
 
   // Handler for segment selection from elevation profile
   // Tramo marcado en el perfil (mantener pulsado y arrastrar). null = quitarlo.
+  // Puerto (premio de la montaña…) tocado en la lista de POIs: se marca su subida
+  // en el perfil y en el mapa y se muestra su información bajo el perfil.
+  const [climbInfoRequest, setClimbInfoRequest] = useState(null);
+  const handlePoiListClick = useCallback((poi, poiType) => {
+    if (!isMountainPoi(poi, poiType) || !activeTrack?.waypoints?.length) return;
+    const range = climbRangeForPoi(activeTrack.waypoints, Number(poi.distance_from_start) / 1000);
+    if (!range) return;
+    setSelectedSegmentRange(range);
+    setElevationSegmentView('selection');
+    setClimbInfoRequest({ a: range.startKm, b: range.endKm, name: poi.name || poiType?.name || '', nonce: Date.now() });
+  }, [activeTrack]);
+
   const handleSegmentSelection = useCallback((startKm, endKm) => {
     if (startKm === null || endKm === null) {
       setSelectedSegmentRange(null);
@@ -3099,7 +3112,8 @@ export default function Navigation() {
                   poiTypes={poiTypes} runners={showRunners ? runnersOnTrack : []}
                   onPoiClick={handlePoiClickFromProfile}
                   elevationSegments={elevationSegmentView === 'full' ? null : elevationSegments}
-                  selectedRange={selectedSegmentRange} onSegmentSelect={handleSegmentSelection} />
+                  selectedRange={selectedSegmentRange} onSegmentSelect={handleSegmentSelection}
+                  infoRequest={climbInfoRequest} />
               </div>
             </div>
           )}
@@ -3318,7 +3332,10 @@ export default function Navigation() {
                     const poiStatusClass = poiDistance < 0 ? 'bg-slate-200 text-slate-500' : poiDistance < 2 ? 'bg-red-100 text-red-700' : poiDistance <= 5 ? 'bg-orange-100 text-orange-700' : 'bg-white text-slate-700';
                     
                     return (
-                      <div key={`poi-${poi.id}-${positionUpdateCount}`} className={`flex items-center justify-between py-1 sm:py-2 px-1 sm:px-2 md:p-3 lg:p-3 gap-1 sm:gap-4 lg:gap-4 ${poiStatusClass}`}>
+                      <div key={`poi-${poi.id}-${positionUpdateCount}`}
+                        onClick={isMountainPoi(poi, poiType) ? () => handlePoiListClick(poi, poiType) : undefined}
+                        role={isMountainPoi(poi, poiType) ? 'button' : undefined}
+                        className={`${isMountainPoi(poi, poiType) ? 'cursor-pointer active:brightness-95 ' : ''}flex items-center justify-between py-1 sm:py-2 px-1 sm:px-2 md:p-3 lg:p-3 gap-1 sm:gap-4 lg:gap-4 ${poiStatusClass}`}>
                         <div className="flex items-center gap-1 sm:gap-3 lg:gap-3 flex-shrink-0">
                           <div className="w-6 h-6 sm:w-8 sm:h-8 md:w-12 md:h-12 lg:w-10 lg:h-10 flex-shrink-0">
                             <PoiIcon type={poiType} className="w-full h-full" />

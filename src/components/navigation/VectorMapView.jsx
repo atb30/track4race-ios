@@ -175,6 +175,7 @@ export default function VectorMapView({
   manualRotation = 0,
   followUser = false,
   onMapInteraction,
+  onManualRotate,
   onMapReady,
   onMapVisible,
   onStreetViewOpen,
@@ -189,8 +190,9 @@ export default function VectorMapView({
   const markersRef = useRef({ static: [], pois: [], runners: [], wind: [], position: null, selected: null });
   const headingRef = useRef(null);
   const programmaticMoveRef = useRef(false);
-  const callbacksRef = useRef({ onMapInteraction, onMapReady, onMapVisible });
-  useEffect(() => { callbacksRef.current = { onMapInteraction, onMapReady, onMapVisible }; }, [onMapInteraction, onMapReady, onMapVisible]);
+  const userRotatingRef = useRef(false);
+  const callbacksRef = useRef({ onMapInteraction, onMapReady, onMapVisible, onManualRotate });
+  useEffect(() => { callbacksRef.current = { onMapInteraction, onMapReady, onMapVisible, onManualRotate }; }, [onMapInteraction, onMapReady, onMapVisible, onManualRotate]);
   // Tocar el punto de un corredor (solo donde se pide, p. ej. «Mi equipo»).
   const onRunnerClickRef = useRef(onRunnerClick);
   useEffect(() => { onRunnerClickRef.current = onRunnerClick; }, [onRunnerClick]);
@@ -232,8 +234,18 @@ export default function VectorMapView({
         touchPitch: true,
         maxPitch: 70,
       });
-      map.touchZoomRotate.disableRotation();
+      // Giro con dos dedos (maplibre solo empieza a girar pasado un umbral, así
+      // un roce al hacer zoom no gira). El ángulo que deje el usuario pasa a ser
+      // el giro manual, como con las flechas; la brújula vuelve al norte/rumbo.
       mapRef.current = map;
+      map.on("rotatestart", (event) => {
+        if (event.originalEvent) userRotatingRef.current = true;
+      });
+      map.on("rotateend", (event) => {
+        if (!userRotatingRef.current) return;
+        userRotatingRef.current = false;
+        callbacksRef.current.onManualRotate?.(Math.round(-map.getBearing()));
+      });
 
       const userMoved = (event) => {
         // Solo los gestos del usuario traen originalEvent; los movimientos del seguimiento no.
@@ -242,6 +254,7 @@ export default function VectorMapView({
       map.on("dragstart", userMoved);
       map.on("zoomstart", userMoved);
       map.on("pitchstart", userMoved);
+      map.on("rotatestart", userMoved);
       // Al terminar cada gesto se reinicia la cuenta para volver a seguirte.
       map.on("moveend", userMoved);
 
@@ -634,6 +647,8 @@ export default function VectorMapView({
   useEffect(() => {
     const map = mapRef.current;
     if (!ready || !map) return;
+    // Mientras giras con los dedos el mapa no se recoloca solo.
+    if (userRotatingRef.current) return;
     const orientationChanged = lastOrientationRef.current.mode !== mapOrientation
       || (mapOrientation === "manual" && lastOrientationRef.current.manual !== manualRotation)
       || lastOrientationRef.current.view !== viewMode;

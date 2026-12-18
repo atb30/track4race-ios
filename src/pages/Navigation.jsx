@@ -3017,6 +3017,7 @@ export default function Navigation() {
                 runners={showRunners ? runners : []}
                 mapOrientation={mapOrientation}
                 manualRotation={manualRotation}
+                onManualRotate={(deg) => { setManualRotation(deg); setMapOrientation('manual'); }}
                 followUser={followMode || Boolean(trackedRunner)}
                 onMapInteraction={handleUserMapInteraction}
                 onMapReady={handleMapReady}

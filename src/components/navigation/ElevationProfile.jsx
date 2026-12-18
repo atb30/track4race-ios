@@ -171,7 +171,10 @@ const PoiReferenceLabel = ({ viewBox, poi, poiType, onMarkerClick, yDomainMin, y
 
 
 // Componente personalizado para las etiquetas del eje X (kilómetros)
-const CustomXAxisTick = ({ x, y, payload }) => {
+// Inicio del área del perfil (ancho del eje de altitudes, sin margen izquierdo).
+const PLOT_LEFT = 40;
+
+const CustomXAxisTick = ({ x, y, payload, index, width }) => {
   if (payload.value === undefined) return null;
   // Formatear con un decimal si no es un número entero
   const formattedValue = Number.isInteger(payload.value)
@@ -180,8 +183,11 @@ const CustomXAxisTick = ({ x, y, payload }) => {
 
   return (
     <g transform={`translate(${x},${y})`}>
-      {/* Fondo translúcido */}
-      <rect x={-22} y={-9} width={44} height={16} fill="rgba(255, 255, 255, 0.85)" rx={4} />
+      {/* Una sola franja blanca translúcida a lo largo de todo el eje (se dibuja
+          con la primera etiqueta, para quedar debajo de todos los textos). */}
+      {index === 0 && width > 0 && (
+        <rect x={PLOT_LEFT - x} y={-9} width={width} height={16} fill="rgba(255, 255, 255, 0.6)" />
+      )}
       {/* Texto de la etiqueta */}
       <text x={0} y={2} textAnchor="middle" fill="#1e293b" fontSize={11} fontWeight="bold">
         {formattedValue}

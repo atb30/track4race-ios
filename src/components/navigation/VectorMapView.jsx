@@ -171,6 +171,7 @@ export default function VectorMapView({
   showRainRadar = false,
   showDistanceCircles = true,
   runners = [],
+  groupLabels = [], // [{ id, lat, lng, text, head }] etiqueta de cada grupo de corredoras
   mapOrientation = "north-up",
   manualRotation = 0,
   followUser = false,
@@ -187,7 +188,7 @@ export default function VectorMapView({
   const containerRef = useRef(null);
   const mapRef = useRef(null);
   const [ready, setReady] = useState(false);
-  const markersRef = useRef({ static: [], pois: [], runners: [], wind: [], position: null, selected: null });
+  const markersRef = useRef({ static: [], pois: [], runners: [], wind: [], groups: [], position: null, selected: null });
   const headingRef = useRef(null);
   const programmaticMoveRef = useRef(false);
   const userRotatingRef = useRef(false);
@@ -561,6 +562,23 @@ export default function VectorMapView({
     map.on("rotate", orient);
     return () => map.off("rotate", orient);
   }, [ready, showWindArrows, wind.samples, waypoints]);
+
+  // --- Etiquetas de los grupos de corredoras ----------------------------------
+  // Una pastilla encima de la primera de cada grupo: «Cabeza · 3», «G2 · 5».
+  const groupLabelsKey = (groupLabels || []).map((g) => `${g.id}:${g.text}:${g.lat}:${g.lng}`).join("|");
+  useEffect(() => {
+    const map = mapRef.current;
+    if (!ready || !map) return;
+    markersRef.current.groups.forEach((m) => m.remove());
+    markersRef.current.groups = (groupLabels || []).filter((g) => Number.isFinite(Number(g.lat)) && Number.isFinite(Number(g.lng))).map((g) => {
+      const el = markerElement(
+        `<div style="transform:translateY(-22px);white-space:nowrap;border-radius:999px;padding:1px 7px;font:700 11px/16px system-ui,sans-serif;color:#fff;background:${g.head ? "#B42318" : "#0F3D7A"};box-shadow:0 1px 3px rgba(0,0,0,.35);border:1.5px solid #fff">${String(g.text).replace(/[<>&]/g, "")}</div>`,
+        "t4r-group-label"
+      );
+      el.style.pointerEvents = "none";
+      return new maplibregl.Marker({ element: el, anchor: "bottom" }).setLngLat([Number(g.lng), Number(g.lat)]).addTo(map);
+    });
+  }, [ready, groupLabelsKey]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // --- Previsión de lluvia animada (Open-Meteo) -------------------------------
   // Con "Lluvia" activado se pinta en azul, según la intensidad, la lluvia

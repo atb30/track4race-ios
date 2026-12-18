@@ -2,6 +2,7 @@ import React, { useState, useEffect, useCallback, useRef, useMemo } from "react"
 import { GpxTrack, Poi, PoiType, LiveLocation, Team } from "@/entities/all"; import { useAuth } from "@/lib/AuthContext";
 import { base44 } from "@/api/base44Client"
 import { climbRangeForPoi, isMountainPoi } from "@/components/navigation/climbFromPoi.mjs";
+import { updateGroups } from "@/components/navigation/raceGroups.mjs";
 import { getTraccarData } from "@/functions/getTraccarData";
 import { useLiveRunners } from "@/lib/useLiveRunners";
 import { getWeatherData } from "@/functions/getWeatherData";
@@ -452,6 +453,26 @@ function NavigationPages({ items, renderItem }) {
   // La web muestra todos los elementos próximos; el orden ya viene dado por
   // la distancia al usuario, por lo que no necesitamos paginación ni flechas.
   return <>{items.map((item, index) => <React.Fragment key={item.id || index}>{renderItem(item)}</React.Fragment>)}</>;
+}
+
+// Cabecera de grupo en «Corredores en ruta», encima de la primera de cada grupo:
+// «Cabeza · 3» o «Grupo 2 · 5 · +0:45 del anterior · +1:20 de cabeza».
+function RaceGroupHeader({ info, groups, language }) {
+  if (!info?.first || !info.group) return null;
+  const en = language === 'en';
+  const group = groups?.find((g) => g.number === info.group);
+  if (!group) return null;
+  const n = group.ids.length;
+  const head = group.number === 1;
+  const approx = group.estimated ? '≈' : '';
+  return (
+    <div className={`flex items-center gap-1.5 px-2.5 py-1 text-[11px] font-semibold tabular-nums ${head ? 'bg-[#FDECEA] text-[#B42318]' : 'bg-[#EEF3FA] text-[#0F3D7A]'}`}>
+      <span className="uppercase tracking-wide">{head ? (en ? 'Leading group' : 'Cabeza') : `${en ? 'Group' : 'Grupo'} ${group.number}`}</span>
+      <span className="rounded-full bg-white/80 px-1.5 text-[10px]">{n} {n === 1 ? (en ? 'rider' : 'corredora') : (en ? 'riders' : 'corredoras')}</span>
+      {!head && group.toPrevMs != null && <span>· {approx}{formatGap(group.toPrevMs)} {en ? 'to group ahead' : 'del grupo anterior'}</span>}
+      {!head && group.number > 2 && group.toHeadMs != null && <span className="opacity-75">· {approx}{formatGap(group.toHeadMs)} {en ? 'to leaders' : 'de cabeza'}</span>}
+    </div>
+  );
 }
 
 // Línea de tiempos de una corredora en «Corredores en ruta»: la cabeza de
@@ -2168,6 +2189,7 @@ export default function Navigation() {
   const progressKey = activeTrack?.id ? `track4race:progress:${activeTrack.id}` : null;
   const progressRef = useRef({ key: null, data: {}, savedAt: 0 });
   const [trailVersion, setTrailVersion] = useState(0);
+  const groupStateRef = useRef({ key: null, state: {} });
   const riderGaps = useMemo(() => {
     const store = progressRef.current;
     if (!progressKey) return Object.assign(new Map(), { computedAt: Date.now() });
@@ -2183,6 +2205,14 @@ export default function Navigation() {
     }
     const gaps = computeGaps(ridersOnTrack, store.data);
     gaps.computedAt = Date.now();
+    // Grupos: con las diferencias entre las que tienen señal (las que llevan más
+    // de 30 s sin posición no cuentan), y con memoria para que no parpadeen.
+    const fresh = ridersOnTrack.filter((r) => r.position_age_seconds != null && Number(r.position_age_seconds) <= 30);
+    const result = updateGroups(fresh, computeGaps(fresh, store.data), groupStateRef.current.key === progressKey ? groupStateRef.current.state : {});
+    groupStateRef.current = { key: progressKey, state: result.state };
+    ridersOnTrack.forEach((r) => { if (!result.byId.has(r.id)) result.byId.set(r.id, { group: null, first: false, stale: true }); });
+    gaps.groups = result.groups;
+    gaps.groupOf = result.byId;
     return gaps;
   }, [ridersOnTrack, progressKey, trailVersion]); // eslint-disable-line react-hooks/exhaustive-deps
 
@@ -2190,6 +2220,19 @@ export default function Navigation() {
   // reciente de cada corredora (dónde estuvo cada 15 s) y se sitúa sobre la
   // ruta. Así la diferencia es «lo que hace que la primera pasó por aquí»
   // aunque se abra con la carrera empezada. Después sigue con las posiciones en vivo.
+  // Etiqueta de cada grupo en el mapa, sobre su primera corredora (solo si hay más de un grupo o de una corredora).
+  const groupMapLabels = useMemo(() => {
+    const groups = riderGaps.groups || [];
+    if (groups.length < 2 && !(groups[0]?.ids.length > 1)) return [];
+    const byId = new Map(ridersOnTrack.map((r) => [r.id, r]));
+    return groups.map((g) => {
+      const first = byId.get(g.ids[0]);
+      const n = g.ids.length;
+      return first ? { id: g.ids[0], lat: Number(first.latitude), lng: Number(first.longitude), head: g.number === 1,
+        text: `${g.number === 1 ? (language === 'en' ? 'Lead' : 'Cabeza') : `G${g.number}`} · ${n}${g.number > 1 && g.toPrevMs != null ? ` · +${formatGap(g.toPrevMs).replace(/^\+/, '')}` : ''}` } : null;
+    }).filter(Boolean);
+  }, [riderGaps, ridersOnTrack, language]);
+
   const trailsAskedRef = useRef(new Set());
   const riderIdsKey = ridersOnTrack.map((r) => r.id).sort().join(',');
   useEffect(() => {
@@ -3010,6 +3053,7 @@ export default function Navigation() {
                 showWindArrows={showWindArrowsOnMap}
                 showRainRadar={showRainRadar}
                 runners={showRunners ? runners : []}
+                groupLabels={showRunners ? groupMapLabels : []}
                 mapOrientation={mapOrientation}
                 manualRotation={manualRotation}
                 onManualRotate={(deg) => { setManualRotation(deg); setMapOrientation('manual'); }}
@@ -3253,7 +3297,9 @@ export default function Navigation() {
               ) : (
                 <div className="divide-y divide-slate-200 flex-1 min-h-0 overflow-y-auto overscroll-contain" style={{ WebkitOverflowScrolling: 'touch', touchAction: 'pan-y' }}>
                   <NavigationPages items={ridersOnTrack} renderItem={(runner) => (
-                    <div key={`runner-${runner.id}`} title={language === 'en' ? 'Tap to show details on the map' : 'Toca para ver su ficha sobre el mapa'} onClick={() => { setSelectedPoint({ lat: runner.latitude, lng: runner.longitude, runner }); openRunnerCard(runner.id); }} className={`t4r-runner-row cursor-pointer px-2.5 py-1.5 hover:bg-slate-50 ${trackedRunnerId === runner.id ? 'bg-[#E3ECF8]' : ''}`}>
+                    <React.Fragment key={`runner-${runner.id}`}>
+                    <RaceGroupHeader info={riderGaps.groupOf?.get(runner.id)} groups={riderGaps.groups} language={language} />
+                    <div title={language === 'en' ? 'Tap to show details on the map' : 'Toca para ver su ficha sobre el mapa'} onClick={() => { setSelectedPoint({ lat: runner.latitude, lng: runner.longitude, runner }); openRunnerCard(runner.id); }} className={`t4r-runner-row cursor-pointer px-2.5 py-1.5 hover:bg-slate-50 ${trackedRunnerId === runner.id ? 'bg-[#E3ECF8]' : ''}`}>
                       {/* Línea 1: corredor · estado · km a meta */}
                       <div className="flex items-center gap-2 min-w-0">
                         <span className="h-2.5 w-2.5 shrink-0 rounded-full" style={{ backgroundColor: runner.color || '#3b82f6' }} title={runner.team_name} />
@@ -3282,6 +3328,7 @@ export default function Navigation() {
                       </div>
                       <span className="sr-only">{language === 'en' ? 'Last position' : 'Última posición'} {runner.last_update ? new Date(runner.last_update).toLocaleTimeString(language === 'en' ? 'en-GB' : 'es-ES', { hour: '2-digit', minute: '2-digit', second: '2-digit', hour12: false }) : (language === 'en' ? 'Unknown' : 'Desconocida')}</span>
                     </div>
+                    </React.Fragment>
                   )} />
                 </div>
               )}

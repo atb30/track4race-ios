@@ -403,3 +403,13 @@ body { font-family: Inter, -apple-system, BlinkMacSystemFont, "SF Pro Text", "Se
 
 /* Perfil: mantener pulsado selecciona un tramo, no texto (sin menú del sistema). */
 .navigation-elevation-profile, .navigation-elevation-profile * { -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
+
+/* Pantalla de navegación: nada de selección de texto ni menú «Copiar / Traducir»
+   al mantener pulsado (también en menús y ventanas que se abren desde ella).
+   Los campos donde se escribe (chat, nombres de POI…) siguen funcionando. */
+html.t4r-no-select,
+html.t4r-no-select *:not(input):not(textarea):not([contenteditable="true"]) {
+  -webkit-user-select: none !important;
+  user-select: none !important;
+  -webkit-touch-callout: none !important;
+}

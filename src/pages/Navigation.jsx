@@ -509,6 +509,20 @@ function RaceGapLine({ gap, moving, computedAt, teamName, language }) {
 }
 
 export default function Navigation() {
+  // Sin selección de texto en toda la pantalla de navegación (ver index.css).
+  useEffect(() => {
+    document.documentElement.classList.add('t4r-no-select');
+    const noMenu = (event) => {
+      const t = event.target;
+      if (t?.closest?.('input, textarea, [contenteditable="true"]')) return;
+      event.preventDefault();
+    };
+    document.addEventListener('contextmenu', noMenu);
+    return () => {
+      document.documentElement.classList.remove('t4r-no-select');
+      document.removeEventListener('contextmenu', noMenu);
+    };
+  }, []);
   // Keep the shell synced with the real visible viewport (including iPad
   // rotation and Safari/Capacitor safe-area changes).
   useEffect(() => {

@@ -2964,37 +2964,19 @@ export default function Navigation() {
               </Button>
             </div>
 
-            {/* Reset Rotation Button - SMALLER */}
-            {(manualRotation !== 0 || mapOrientation === 'manual') && (
-              <Button
-                variant="ghost"
-                size="icon"
-                onClick={resetMapRotation}
-                className="h-7 w-7 sm:h-10 sm:w-10 rounded-[14px] bg-[#E3ECF8] backdrop-blur-sm text-[#0F3D7A] hover:bg-[#D5E2F4] shadow-md border border-[#C9D8EF]"
-                title="Resetear rotación (Norte arriba)"
-              >
-                <Compass className="w-3 h-3 sm:w-5 sm:h-5" />
-              </Button>
-            )}
+            {/* Brújula única: si el mapa está girado a mano, lo pone recto (norte
+                arriba); si no, cambia entre norte arriba y sentido de marcha. */}
+            <Button
+              variant="ghost"
+              size="icon"
+              onClick={(manualRotation !== 0 || mapOrientation === 'manual') ? resetMapRotation : toggleMapOrientation}
+              className={`h-7 w-7 sm:h-10 sm:w-10 rounded-[14px] backdrop-blur-sm shadow-md border ${mapOrientation === 'heading-up' ? 'bg-[#E3ECF8] text-[#0F3D7A] border-[#C9D8EF]' : 'bg-white/95 text-slate-700 border-[#E3E7ED] hover:bg-white'}`}
+              title={(manualRotation !== 0 || mapOrientation === 'manual') ? "Quitar giro (Norte arriba)" : mapOrientation === 'heading-up' ? "Cambiar a Norte Arriba" : "Cambiar a Sentido de Marcha"}
+            >
+              <Compass className="w-3 h-3 sm:w-5 sm:h-5" />
+            </Button>
           </div>
           
-          {/* Right Controls - Only in Fullscreen - RESPONSIVE & STACKED */}
-          {isFullscreen && (
-            <div className="navigation-map-right-controls absolute top-20 sm:top-24 right-2 sm:right-4 z-[1002] flex flex-col items-center gap-1 sm:gap-2">
-              {/* Map Orientation Button - SMALLER */}
-              <Button
-                variant="ghost"
-                size="icon"
-                onClick={toggleMapOrientation}
-                className={`h-7 w-7 sm:h-10 sm:w-10 rounded-[14px] backdrop-blur-sm shadow-md border ${mapOrientation === 'heading-up' ? 'bg-[#E3ECF8] text-[#0F3D7A] border-[#C9D8EF]' : 'bg-white/95 text-slate-700 border-[#E3E7ED] hover:bg-white'}`}
-                title={mapOrientation === 'heading-up' ? "Cambiar a Norte Arriba" : "Cambiar a Sentido de Marcha"}
-              >
-                <Compass className="w-3 h-3 sm:w-5 sm:h-5" />
-              </Button>
-
-            </div>
-          )}
-
           {(mapType === 'vector' || !isNetworkOnline) ? (
             // Sin conexión siempre el mapa de calles: es el único que se guarda en el móvil.
             // Mapa vectorial: gira él mismo (sin rotar el contenedor), así los

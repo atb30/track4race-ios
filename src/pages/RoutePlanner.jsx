@@ -135,7 +135,9 @@ export default function RoutePlanner() {
 
   const showError = useCallback((error, retryStraight = null) => {
     const code = error?.code;
-    const text = code === 'no_route'
+    const text = code === 'outside_coverage'
+      ? L('Esta zona aún no está en el mapa de rutas del servidor, así que no se puede trazar por carretera. Puedes seguir en línea recta.', 'This area is not in the server\'s routing map yet, so it cannot follow roads. You can continue with straight lines.')
+      : code === 'no_route'
       ? L(`No se encontró ruta hasta ese punto (${modeLabel}). Prueba otro modo, quita opciones o traza en línea recta.`, `No route found to that point (${modeLabel}). Try another mode, fewer options or a straight line.`)
       : code === 'engine_unavailable' ? L('El motor de rutas del servidor no responde. Puedes seguir en línea recta.', 'The routing engine is not responding. You can continue with straight lines.')
         : code === 'network' ? L('Sin conexión con el servidor.', 'No connection to the server.')

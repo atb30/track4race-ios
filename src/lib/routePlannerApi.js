@@ -22,7 +22,10 @@ export function saveAutoPlot(value) {
 
 function plannerError(error) {
   const data = error?.data || {};
-  return Object.assign(new Error(data.message || error?.message || 'Error del planificador'), { code: data.error || (error?.status ? `http_${error.status}` : 'network') });
+  // Valhalla 171 / «No suitable edges near location»: el punto está fuera del
+  // mapa de rutas cargado en el servidor (no hay calles cerca en sus datos).
+  const outside = data.error === 'no_route' && (Number(data.code) === 171 || /no suitable edges/i.test(String(data.message || '')));
+  return Object.assign(new Error(data.message || error?.message || 'Error del planificador'), { code: outside ? 'outside_coverage' : data.error || (error?.status ? `http_${error.status}` : 'network') });
 }
 
 // Un punto puede llevar `heading` (sentido de la ruta existente en ese punto).

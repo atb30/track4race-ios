@@ -3,6 +3,7 @@ import { GpxTrack, Poi, PoiType, LiveLocation, Team } from "@/entities/all"; imp
 import { base44 } from "@/api/base44Client"
 import { climbRangeForPoi, isMountainPoi } from "@/components/navigation/climbFromPoi.mjs";
 import { updateGroups } from "@/components/navigation/raceGroups.mjs";
+import { readNavCache, writeNavCache, sameTrackVersion } from "@/lib/navCache";
 import { getTraccarData } from "@/functions/getTraccarData";
 import { useLiveRunners } from "@/lib/useLiveRunners";
 import { getWeatherData } from "@/functions/getWeatherData";
@@ -552,6 +553,8 @@ export default function Navigation() {
   const [visibleTrackId, setVisibleTrackId] = useState(null);
   const [mapLoadTimedOut, setMapLoadTimedOut] = useState(false);
   const [activeTrack, setActiveTrack] = useState(null);
+  const activeTrackRef = useRef(null);
+  activeTrackRef.current = activeTrack;
   const [currentPosition, setCurrentPosition] = useState(null);
   const [selectedPoint, setSelectedPoint] = useState(null);
   const [pois, setPois] = useState([]);
@@ -962,7 +965,7 @@ export default function Navigation() {
     }
   }, []);
   
-  const loadStaticData = useCallback(async ({ force = false } = {}) => {
+  const loadStaticData = useCallback(async ({ force = false, background = false } = {}) => {
     const now = Date.now();
     
     // Check if static cached data is still valid (now only 5 minutes)
@@ -1015,23 +1018,31 @@ export default function Navigation() {
 
       const activeTracks = allTracks.filter(t => t.is_active === true || t.is_active === 'true');
       const activeTrackSummary = activeTracks.find(t => user?.role === 'admin' || !t.allowed_user_emails?.length || t.allowed_user_emails.includes(user?.email)) || activeTracks[0] || null;
-      const activeTrackData = activeTrackSummary
-        ? await withNavigationTimeout(GpxTrack.get(activeTrackSummary.id))
-        : null;
+      // Si la ruta activa es la misma versión que ya tenemos, no se vuelve a
+      // descargar con todos sus puntos ni se redibuja el mapa.
+      const cachedTrack = activeTrackRef.current;
+      const activeTrackData = !activeTrackSummary
+        ? null
+        : sameTrackVersion(cachedTrack, activeTrackSummary)
+          ? cachedTrack
+          : await withNavigationTimeout(GpxTrack.get(activeTrackSummary.id));
       
       console.log("Loaded tracks:", allTracks.length, "Active tracks:", activeTracks.length);
       
-      setActiveTrack(activeTrackData);
+      if (activeTrackData !== cachedTrack) setActiveTrack(activeTrackData);
       setPois(poisData);
       setPoiTypes(poiTypesData);
       setTeams(teamsData);
 
-      const freshData = { activeTrack: activeTrackData, allTracks, pois: poisData, poiTypes: poiTypesData, teams: teamsData };
+      const freshData = { activeTrack: activeTrackData, pois: poisData, poiTypes: poiTypesData, teams: teamsData };
       
       saveStaticCachedData(freshData);
+      writeNavCache(user?.email, freshData);
       
     } catch (error) {
       console.error("Error loading static data:", error);
+      // En segundo plano (ya se ve la ruta guardada) un fallo de red no tapa el mapa.
+      if (background) return;
       setRouteLoadError('No hemos podido comprobar las rutas. Revisa tu conexión y vuelve a intentarlo.');
       
       // Enhanced rate limit handling for static data
@@ -1062,8 +1073,23 @@ export default function Navigation() {
 
   const checkAuthAndLoadData = useCallback(async () => {
     if (!user) return;
-    setCheckingRoutes(true);
     setRouteLoadError(null);
+    // Lo último que se vio se pinta al instante (memoria o disco) y la
+    // comprobación con el servidor sigue en segundo plano.
+    if (user.role !== 'race_guest') {
+      const cached = await readNavCache(user.email);
+      if (cached?.activeTrack) {
+        activeTrackRef.current = cached.activeTrack;
+        setActiveTrack(cached.activeTrack);
+        setPois(cached.pois || []);
+        setPoiTypes(cached.poiTypes || []);
+        setTeams(cached.teams || []);
+        setCheckingRoutes(false);
+        loadStaticData({ force: true, background: true }).catch(() => {});
+        return;
+      }
+    }
+    setCheckingRoutes(true);
     try {
       // Load static cached data first to show something immediately
       if (!staticCache.current.loaded && user.role !== 'race_guest') {

@@ -17,7 +17,15 @@ export function relativeTurnFromBearings(before, after) {
   return d;
 }
 
-export function roundaboutIconGeometry(exit, relativeTurn = null) {
+// Ángulo de SVG de una salida (0 der., -90 arriba) a partir de su giro.
+const svgAngle = (turn) => {
+  let a = turn - 90;
+  while (a >= 90) a -= 360;
+  while (a <= -270) a += 360;
+  return a;
+};
+
+export function roundaboutIconGeometry(exit, relativeTurn = null, passedTurns = null) {
   const n = Math.max(1, Math.round(Number(exit) || 1));
   const turn = Number.isFinite(relativeTurn) ? relativeTurn : (DEFAULT_TURN_BY_EXIT[n] ?? -150);
   let exitAngle = turn - 90;
@@ -29,6 +37,15 @@ export function roundaboutIconGeometry(exit, relativeTurn = null) {
   // Que la salida no se monte sobre la entrada (abajo) por ninguno de los dos lados.
   exitAngle = Math.min(45, Math.max(-225, exitAngle));
   const span = 90 - exitAngle;
-  const passedAngles = Array.from({ length: n - 1 }, (_, i) => 90 - ((i + 1) / n) * span);
+  // Salidas que se dejan atrás: en su ángulo real si se conoce (y queda entre
+  // la entrada y tu salida); si no, repartidas por igual.
+  const even = Array.from({ length: n - 1 }, (_, i) => 90 - ((i + 1) / n) * span);
+  const passedAngles = even.map((fallback, i) => {
+    const t = Array.isArray(passedTurns) ? Number(passedTurns[i]) : NaN;
+    if (!Number.isFinite(t)) return fallback;
+    let a = svgAngle(t);
+    if (a > 90 - 12) a -= 360; // nunca encima de la entrada
+    return a < exitAngle + 12 ? fallback : a;
+  });
   return { exitAngle, passedAngles };
 }

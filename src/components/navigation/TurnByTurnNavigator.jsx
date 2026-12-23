@@ -55,8 +55,10 @@ const getTurnIcon = (turnType) => {
 // Icono de rotonda estilo navegador: entras por abajo, el recorrido por dentro
 // de la rotonda va en blanco, las salidas que dejas atrás en tono suave y tu
 // salida con flecha, en su ángulo real cuando Valhalla lo da.
-function RoundaboutIcon({ exit, relativeTurn = null, compact = false, className = "w-12 h-12" }) {
-  const { exitAngle, passedAngles } = roundaboutIconGeometry(exit, relativeTurn);
+function RoundaboutIcon({ exit, relativeTurn = null, passedTurns = null, clockwise = false, compact = false, className = "w-12 h-12" }) {
+  // En contrasentido se calcula como su reflejo y se voltea el dibujo.
+  const mirror = (t) => (clockwise && Number.isFinite(t) ? -t : t);
+  const { exitAngle, passedAngles } = roundaboutIconGeometry(exit, mirror(relativeTurn), Array.isArray(passedTurns) ? passedTurns.map(mirror) : null);
   const cx = 32, cy = 30, r = 12;
   const pt = (angle, radius) => [cx + radius * Math.cos(angle * Math.PI / 180), cy + radius * Math.sin(angle * Math.PI / 180)];
   const [sx, sy] = pt(90, r);
@@ -69,7 +71,7 @@ function RoundaboutIcon({ exit, relativeTurn = null, compact = false, className 
   const stroke = compact ? 5 : 5.5;
   return (
     <div className={`relative ${className}`} aria-label={`Rotonda, ${exit}.ª salida`}>
-      <svg viewBox="0 0 64 64" className="w-full h-full" fill="none" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+      <svg viewBox="0 0 64 64" className="w-full h-full" fill="none" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" style={clockwise ? { transform: 'scaleX(-1)' } : undefined}>
         <circle cx={cx} cy={cy} r={r} stroke="currentColor" strokeOpacity="0.35" strokeWidth={stroke} />
         {passedAngles.map((angle) => {
           const [x1, y1] = pt(angle, r);
@@ -81,9 +83,6 @@ function RoundaboutIcon({ exit, relativeTurn = null, compact = false, className 
         <line x1={ex} y1={ey} x2={tx} y2={ty} stroke="currentColor" strokeWidth={stroke + 0.5} />
         <polygon points={`${hx},${hy} ${tx + px},${ty + py} ${tx - px},${ty - py}`} fill="currentColor" />
       </svg>
-      {!compact && (
-        <span className="absolute -right-1 -top-1 min-w-5 h-5 px-1 rounded-full bg-white text-[#0F3D7A] text-xs font-black flex items-center justify-center shadow">{exit}</span>
-      )}
     </div>
   );
 }
@@ -472,7 +471,7 @@ export default function TurnByTurnNavigator({ gpxTrack, currentPosition: rawPosi
           {/* Flecha grande y distancia debajo */}
           <div className="flex flex-col items-center flex-shrink-0 min-w-[64px]">
             {nextManeuver.turnType.type === 'roundabout'
-              ? <RoundaboutIcon exit={nextManeuver.turnType.exit} relativeTurn={nextManeuver.turnType.relativeTurn} className="w-14 h-14" />
+              ? <RoundaboutIcon exit={nextManeuver.turnType.exit} relativeTurn={nextManeuver.turnType.relativeTurn} passedTurns={nextManeuver.turnType.passedTurns} clockwise={nextManeuver.turnType.clockwise} className="w-16 h-16" />
               : <TurnIcon className="w-12 h-12" strokeWidth={2.75} aria-hidden="true" />}
             <div className="mt-1 flex items-baseline leading-none tabular-nums">
               {isNow
@@ -500,8 +499,18 @@ export default function TurnByTurnNavigator({ gpxTrack, currentPosition: rawPosi
                 })}
               </div>
             )}
-            <p className="text-[26px] sm:text-[30px] font-bold leading-tight line-clamp-2 break-words">{title}</p>
-            {signage.title && <p className="text-sm text-white/80 truncate">{turnAction(nextManeuver.turnType, language)}</p>}
+            {nextManeuver.turnType.type === 'roundabout' ? (
+              <>
+                <p className="text-sm text-white/85 leading-tight">{language === 'en' ? 'At the roundabout, take' : 'En la rotonda, toma la'}</p>
+                <p className="text-[26px] sm:text-[30px] font-bold leading-tight">{language === 'en' ? `exit ${nextManeuver.turnType.exit}` : `${nextManeuver.turnType.exit}.ª salida`}</p>
+                {signage.title && <p className="text-base font-semibold text-white/95 truncate">{signage.title}</p>}
+              </>
+            ) : (
+              <>
+                <p className="text-[26px] sm:text-[30px] font-bold leading-tight line-clamp-2 break-words">{title}</p>
+                {signage.title && <p className="text-sm text-white/80 truncate">{turnAction(nextManeuver.turnType, language)}</p>}
+              </>
+            )}
           </div>
         </div>
 
@@ -522,7 +531,7 @@ export default function TurnByTurnNavigator({ gpxTrack, currentPosition: rawPosi
           {(() => {
             const NextIcon = getTurnIcon(followingManeuver.turnType);
             return followingManeuver.turnType.type === 'roundabout'
-              ? <RoundaboutIcon exit={followingManeuver.turnType.exit} relativeTurn={followingManeuver.turnType.relativeTurn} compact className="w-7 h-7 flex-shrink-0" />
+              ? <RoundaboutIcon exit={followingManeuver.turnType.exit} relativeTurn={followingManeuver.turnType.relativeTurn} passedTurns={followingManeuver.turnType.passedTurns} clockwise={followingManeuver.turnType.clockwise} compact className="w-7 h-7 flex-shrink-0" />
               : <NextIcon className="w-6 h-6 flex-shrink-0" strokeWidth={2.75} />;
           })()}
           <span className="text-xs text-white/75 tabular-nums">{nextGap.value} {nextGap.unit}</span>

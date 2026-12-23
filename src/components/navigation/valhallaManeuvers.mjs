@@ -61,7 +61,11 @@ export function valhallaTurnType(maneuver) {
   const type = Number(maneuver?.type);
   if (type === ROUNDABOUT_ENTER) {
     const exit = Math.max(1, Number(maneuver.roundabout_exit_count) || 1);
-    return { type: 'roundabout', direction: null, exit };
+    const passedTurns = Array.isArray(maneuver.roundabout_passed_turns) && maneuver.roundabout_passed_turns.length === exit - 1
+      ? maneuver.roundabout_passed_turns.map(Number) : null;
+    // Rotonda recorrida en contrasentido: se dibuja girando al revés.
+    const clockwise = maneuver.roundabout_against_traffic === true;
+    return { type: 'roundabout', direction: null, exit, ...(passedTurns ? { passedTurns } : {}), ...(clockwise ? { clockwise } : {}) };
   }
   return TURN_BY_TYPE[type] || null; // salida, llegada, "continúa", salida de rotonda… no se anuncian
 }

@@ -35,3 +35,13 @@ test('la media vuelta no se monta sobre la entrada', () => {
 test('casi media vuelta con salidas intermedias va por el camino largo', () => {
   assert.ok(roundaboutIconGeometry(2, 170).exitAngle < -180);
 });
+
+test('las salidas que se dejan atrás van en su ángulo real', async () => {
+  const { roundaboutIconGeometry } = await import('./roundaboutIcon.mjs');
+  // 3.ª salida a la izquierda; antes, una a la derecha (85°) y otra casi recta (10°).
+  const g = roundaboutIconGeometry(3, -90, [85, 10]);
+  assert.equal(g.exitAngle, -180);
+  assert.deepEqual(g.passedAngles, [-5, -80]);
+  // Sin ángulos: repartidas por igual.
+  assert.equal(roundaboutIconGeometry(3, -90).passedAngles.length, 2);
+});

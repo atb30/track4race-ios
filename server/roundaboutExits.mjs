@@ -127,7 +127,12 @@ export function computeRoundaboutExits(traceAttributes, { legal = true } = {}) {
 
     const startIndex = Number(ring[0].begin_shape_index);
     const point = shape[Number.isFinite(startIndex) ? startIndex : 0] || null;
-    result.push({ exit: branches.length + 1, point, againstTraffic: !ringLegal });
+    // Giro de cada salida que se deja atrás respecto al rumbo de entrada
+    // (0 recto, 90 derecha, -90 izquierda): para dibujarlas en su ángulo real.
+    const entryHeading = entry ? Number(entry.end_heading) : null;
+    const relTurn = (h) => { let d = ((h - entryHeading) % 360 + 360) % 360; if (d > 180) d -= 360; return Math.round(d); };
+    const passedTurns = Number.isFinite(entryHeading) ? branches.map((b) => relTurn(b.heading)).filter(Number.isFinite) : [];
+    result.push({ exit: branches.length + 1, point, againstTraffic: !ringLegal, passedTurns });
   }
   return result;
 }
@@ -154,6 +159,7 @@ export function applyRoundaboutExits(leg, roundabouts, maxMeters = 60) {
     maneuver.roundabout_exit_count = roundabouts[best.i].exit;
     maneuver.exit_counted_along_route = true;
     maneuver.roundabout_against_traffic = Boolean(roundabouts[best.i].againstTraffic);
+    if (roundabouts[best.i].passedTurns?.length === roundabouts[best.i].exit - 1) maneuver.roundabout_passed_turns = roundabouts[best.i].passedTurns;
   }
   return leg;
 }

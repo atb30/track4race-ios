@@ -184,6 +184,7 @@ export function buildValhallaManeuvers(response, waypoints) {
         turnType,
         instruction: maneuver.verbal_pre_transition_instruction || maneuver.instruction || '',
         streetNames: maneuver.street_names || [],
+        sign: maneuver.sign || null,
         source: 'valhalla',
         // Tramo ajustado ignorando sentidos únicos (carrera en contrasentido):
         // el número de salida de las rotondas puede no ser exacto.

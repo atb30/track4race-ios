@@ -1,5 +1,7 @@
 import React, { useEffect, useState } from "react";
 import { Battery, Gauge, Heart, RotateCw, X, Zap } from "lucide-react";
+import LivePowerPanel from "@/components/tracking/LivePowerPanel";
+import { coverageLabel, coverageStatus } from "@/lib/coverage";
 import DraggablePanel from "./DraggablePanel";
 
 const num = (value, digits = 0) => (value === null || value === undefined || !Number.isFinite(Number(value)) ? null : Number(value).toFixed(digits));
@@ -26,6 +28,7 @@ function Metric({ icon: Icon, value, unit, color }) {
 export default function RunnerFloatingCard({ runner, index = 0, onClose, language = "es" }) {
   const en = language === "en";
   const [now, setNow] = useState(() => Date.now());
+  const [showPower, setShowPower] = useState(false);
   useEffect(() => {
     const timer = window.setInterval(() => setNow(Date.now()), 1000);
     return () => window.clearInterval(timer);
@@ -41,6 +44,7 @@ export default function RunnerFloatingCard({ runner, index = 0, onClose, languag
   const total = Number.isFinite(covered) && Number.isFinite(remaining) ? covered + remaining : null;
   const progress = total ? Math.min(100, Math.max(0, (covered / total) * 100)) : null;
   const battery = num(runner.battery_level);
+  const coverage = coverageStatus(runner, now);
 
   return (
     <DraggablePanel
@@ -83,6 +87,18 @@ export default function RunnerFloatingCard({ runner, index = 0, onClose, languag
             <span>{num(runner.elevationOnTrack ?? runner.elevation) !== null ? `${num(runner.elevationOnTrack ?? runner.elevation)} m` : ""}</span>
             <span>{Number.isFinite(remaining) ? `${en ? "to go" : "faltan"} ${(remaining / 1000).toFixed(1)} km` : ""}</span>
           </div>
+          {/* Sin cobertura / recuperando y gráfica de vatios de la actividad */}
+          {(coverage || runner.runner_id) && (
+            <div className="mt-1.5 flex items-center gap-2 text-[10px]">
+              {coverage && <span className={coverage.kind === "lost" ? "text-amber-300" : "text-sky-300"}>{coverageLabel(coverage, en)}</span>}
+              {runner.runner_id && (
+                <button type="button" data-no-drag onClick={() => setShowPower((v) => !v)} className="ml-auto rounded-full bg-white/10 px-2 py-0.5 font-semibold text-slate-100 hover:bg-white/20">
+                  {showPower ? (en ? "Hide watts" : "Ocultar vatios") : (en ? "Watts chart" : "Gráfica de vatios")}
+                </button>
+              )}
+            </div>
+          )}
+          {showPower && <div className="mt-1.5" data-no-drag><LivePowerPanel runner={runner} en={en} inline /></div>}
         </div>
       </div>
     </DraggablePanel>

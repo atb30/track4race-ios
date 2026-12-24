@@ -181,6 +181,34 @@ export function withTrainingLoad(summary, ftp) {
 }
 
 // Recorrido y gráficas reducidos para el móvil.
+// Punto del envío por lotes de Location4Race -> posición con forma de Traccar
+// (velocidad en nudos, como la manda el protocolo OsmAnd).
+export function positionFromBatch(r, traccarId = null, now = Date.now()) {
+  const t = Number(r?.t);
+  const lat = Number(r?.lat); const lon = Number(r?.lon);
+  if (!Number.isFinite(t) || t < 1.5e12 || t > now + 120000) return null;
+  if (!Number.isFinite(lat) || !Number.isFinite(lon) || Math.abs(lat) > 90 || Math.abs(lon) > 180) return null;
+  const num = (v, max) => { const n = Number(v); return Number.isFinite(n) && n >= 0 && n <= max ? n : undefined; };
+  const attributes = { session: num(r.ses, 4102444800), power: num(r.pw, 3000), heartRate: num(r.hr, 250), cadence: num(r.cad, 250) };
+  for (const key of Object.keys(attributes)) if (attributes[key] === undefined) delete attributes[key];
+  return {
+    deviceId: traccarId, fixTime: new Date(t).toISOString(), latitude: lat, longitude: lon,
+    altitude: r.alt !== null && r.alt !== undefined && Number.isFinite(Number(r.alt)) ? Number(r.alt) : null, speed: num(r.spd, 200) ?? 0,
+    course: num(r.brg, 360) ?? null, accuracy: num(r.acc, 10000) ?? null, attributes,
+  };
+}
+
+// Huecos sin datos (sin cobertura y aún sin recuperar): más de `minGapMs`
+// entre dos muestras seguidas.
+export function gapsIn(rawSamples, minGapMs = 45000) {
+  const samples = sortSamples(rawSamples);
+  const gaps = [];
+  for (let i = 1; i < samples.length; i += 1) {
+    if (samples[i].t - samples[i - 1].t > minGapMs) gaps.push({ from: samples[i - 1].t, to: samples[i].t });
+  }
+  return gaps;
+}
+
 export function downsample(rawSamples, { maxTrack = 1500, maxSeries = 600 } = {}) {
   const samples = sortSamples(rawSamples);
   const trackStep = Math.max(1, Math.ceil(samples.length / maxTrack));

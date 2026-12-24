@@ -87,3 +87,19 @@ test('el almacén agrupa por session, descarta duplicados y calcula', async () =
   assert.equal((await again.recompute(id)).samples, 301);
   again.stop();
 });
+
+test('lotes de Location4Race y huecos sin cobertura', async () => {
+  const { positionFromBatch, gapsIn, sampleFromPosition } = await import('./activities.mjs');
+  const now = Date.parse('2026-12-24T10:00:00Z');
+  const p = positionFromBatch({ t: now - 60000, lat: 40.96, lon: -5.66, alt: 800, spd: 19.44, ses: 1766563200, pw: 250, hr: 150, cad: 90 }, 7, now);
+  const parsed = sampleFromPosition(p);
+  assert.equal(parsed.session, 1766563200);
+  assert.equal(parsed.sample.p, 250);
+  assert.equal(parsed.sample.hr, 150);
+  assert.equal(Math.round(parsed.sample.sp), 36);
+  assert.equal(positionFromBatch({ t: now + 3600000, lat: 1, lon: 1 }, 7, now), null); // del futuro
+  assert.equal(positionFromBatch({ t: now, lat: 100, lon: 1 }, 7, now), null);
+  assert.equal(positionFromBatch({ t: now, lat: 1, lon: 1, alt: null }, 7, now).altitude, null);
+  const samples = [{ t: 0 }, { t: 2000 }, { t: 4000 }, { t: 400000 }, { t: 402000 }];
+  assert.deepEqual(gapsIn(samples), [{ from: 4000, to: 400000 }]);
+});

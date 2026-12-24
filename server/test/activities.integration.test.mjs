@@ -26,6 +26,7 @@ async function waitFor(fn, ms = 6000) {
 }
 
 const T0 = Date.now() - 3600 * 1000;
+const L4R = 'L4R-' + 'A'.repeat(32);
 const SESSION = Math.floor(T0 / 1000) - 30;
 const pos = (i, power) => ({
   id: 1000 + i, deviceId: 7, fixTime: new Date(T0 + i * 2000).toISOString(),
@@ -46,8 +47,8 @@ test('histórico de actividades de extremo a extremo', { timeout: 30000 }, async
       { id: 'u1', email: 'admin@x.es', role: 'admin', session_id: 's1', session_started_at: new Date().toISOString() },
       { id: 'u2', email: 'otro@x.es', role: 'user', session_id: 's2', session_started_at: new Date().toISOString() },
     ],
-    GpsDevice: [{ id: 'dev-a', device_imei: '111', runner_id: 'r1', team_id: 't1' }],
-    Runner: [{ id: 'r1', name: 'Ana', team_id: 't1', ftp_watts: 250, weight_kg: 50 }],
+    GpsDevice: [{ id: 'dev-a', device_imei: '111', runner_id: 'r1', team_id: 't1' }, { id: 'dev-b', device_imei: L4R, runner_id: 'r2', team_id: 't1' }],
+    Runner: [{ id: 'r1', name: 'Ana', team_id: 't1', ftp_watts: 250, weight_kg: 50 }, { id: 'r2', name: 'Bea', team_id: 't1', device_id: L4R }],
     Team: [{ id: 't1', name: 'Rojo', allowed_user_emails: [] }],
   }));
   const port = 43000 + Math.floor(Math.random() * 1000);
@@ -95,6 +96,23 @@ test('histórico de actividades de extremo a extremo', { timeout: 30000 }, async
   assert.deepEqual(bests.body.bests.map((b) => b.watts), [300, 300, 242]);
   assert.equal(bests.body.bests[0].w_per_kg, 6);
   assert.ok(bests.body.curve.length > 5);
+
+  // Puntos guardados sin cobertura, enviados de golpe por Location4Race.
+  const batch = (reports, device = L4R) => fetch(`${base}/api/l4r/batch`, {
+    method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ device, reports }),
+  }).then(async (r) => ({ status: r.status, body: await r.json() }));
+  assert.equal((await batch([], 'L4R-' + 'B'.repeat(32))).status, 404);
+  const reports = Array.from({ length: 50 }, (_, i) => ({ t: T0 + i * 2000, lat: 40.9 + i * 0.0002, lon: -5.66, alt: 800, spd: 19.44, ses: SESSION, pw: 180, hr: 140, cad: 85 }));
+  const sent = await batch(reports);
+  assert.equal(sent.body.accepted, 50);
+  await batch(reports.slice(0, 10)); // repetidos: no se duplican
+  const live = await waitFor(async () => {
+    const r = await call(admin, { action: 'live', runner_id: 'r2' });
+    return r.body.activity?.samples === 50 ? r : null;
+  });
+  assert.ok(live, 'la actividad recibida por lotes aparece en la gráfica en vivo');
+  assert.ok(live.body.series.length > 10);
+  assert.deepEqual(live.body.gaps, []);
 
   // Un usuario de otro equipo no ve nada.
   const other = sign(secret, { id: 'u2', email: 'otro@x.es', role: 'user', sid: 's2' });

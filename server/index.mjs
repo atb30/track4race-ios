@@ -11,7 +11,7 @@ import { TraccarLive } from './liveTraccar.mjs';
 import { ActiveRoutes, SseHub, allowedTeamIds, buildLookups, filterForUser, historyRecord, mapRunner, telemetryNumber } from './liveRunners.mjs';
 import { RunnerHistory } from './runnerHistory.mjs';
 import { LiveTrail } from './liveTrail.mjs';
-import { ActivityStore, CURVE_DURATIONS, downsample, withTrainingLoad } from './activities.mjs';
+import { ActivityStore, CURVE_DURATIONS, downsample, gapsIn, positionFromBatch, withTrainingLoad } from './activities.mjs';
 import { DEVICE_ID, SensorControl } from './sensorControl.mjs';
 import { DIRECTOR_QUICK, STAFF_QUICK, raceKeyOf, streamAudio } from './staffChat.mjs';
 import { RaceChatStore } from './raceChat.mjs';
@@ -341,9 +341,27 @@ function liveRunnersFor(deviceIds = null) {
   const result = [];
   for (const deviceId of ids) {
     const runner = mapRunner(traccarLive.devices.get(deviceId), traccarLive.positions.get(deviceId), lookups, now);
-    if (runner) result.push(runner);
+    if (runner) result.push(withCoverage(runner));
   }
   return result;
+}
+// Cobertura de Location4Race: si estaba grabando y lo que tiene guardado sin
+// enviar (lo cuenta la app en su informe de sensores).
+function withCoverage(runner) {
+  const state = sensorControl.state(String(runner.device_imei || '').trim().toUpperCase());
+  const report = state.report;
+  const reportedMs = Date.parse(state.reportedAt || '');
+  return {
+    ...runner,
+    l4r_tracking: report?.tracking === true,
+    l4r_report_ms: Number.isFinite(reportedMs) ? reportedMs : null,
+    queued_reports: report?.queued || 0,
+    oldest_queued_ms: report?.oldestQueued || null,
+  };
+}
+function traccarIdForUniqueId(uniqueId) {
+  for (const device of traccarLive.devices.values()) if (String(device.uniqueId).trim().toUpperCase() === uniqueId) return device.id;
+  return null;
 }
 function broadcastDevices(deviceIds) {
   if (!sseHub.clients.size) return;
@@ -522,6 +540,17 @@ async function functionsApi(req, res, user, name) {
       assertAdmin(user);
       if (input.id) await activityStore.recompute(input.id); else await activityStore.recomputeAll();
       return json(res, 200, { success: true });
+    }
+    if (action === 'live') {
+      // Actividad en curso (o la última de hoy) para la gráfica de Seguimiento.
+      if (!runner) return json(res, 400, { error: 'Falta la corredora' });
+      const since = new Date(Date.now() - 12 * 3600 * 1000).toISOString();
+      let entry = activityStore.list({ runnerId: runner.id, from: since }).filter(visible).sort((a, b) => (a.end < b.end ? 1 : -1))[0];
+      if (!entry) return json(res, 200, { activity: null });
+      if (entry.pending) entry = await activityStore.recompute(entry.id);
+      const samples = await activityStore.readSamples(entry.id);
+      const [bests] = await Promise.all([activityStore.bests([entry], [300, 1200])]);
+      return json(res, 200, { activity: present(entry), ...downsample(samples, { maxTrack: 2, maxSeries: 400 }), gaps: gapsIn(samples), bests });
     }
     if (action === 'get') {
       let entry = activityStore.index[input.id];
@@ -856,7 +885,29 @@ const server = http.createServer(async (req, res) => {
       const input = await body(req);
       const deviceId = String(input.device || '').trim().toUpperCase();
       if (!isKnownL4RDevice(deviceId)) return json(res, 404, { error: 'Dispositivo no autorizado' });
-      return json(res, 200, { commands: sensorControl.report(deviceId, input) });
+      const before = sensorControl.state(deviceId).report?.queued || 0;
+      const commands = sensorControl.report(deviceId, input);
+      // El mapa se entera al momento de que está recuperando datos (o ya no).
+      if ((sensorControl.state(deviceId).report?.queued || 0) !== before) {
+        const traccarId = traccarIdForUniqueId(deviceId);
+        if (traccarId !== null) broadcastDevices([traccarId]);
+      }
+      return json(res, 200, { commands });
+    }
+    // Location4Race: puntos guardados sin cobertura, de golpe (hasta 600 por
+    // envío). Van al histórico de actividades y al rastro, no a la posición en vivo.
+    if (req.method === 'POST' && url.pathname === '/api/l4r/batch') {
+      const input = await body(req);
+      const deviceId = String(input.device || '').trim().toUpperCase();
+      if (!isKnownL4RDevice(deviceId)) return json(res, 404, { error: 'Dispositivo no autorizado' });
+      const reports = Array.isArray(input.reports) ? input.reports.slice(0, 600) : [];
+      const traccarId = traccarIdForUniqueId(deviceId);
+      const positions = reports.map((r) => positionFromBatch(r, traccarId)).filter(Boolean);
+      const { lookups } = readDbCached();
+      const owner = activityOwner(traccarId !== null ? traccarLive.devices.get(traccarId) : { uniqueId: deviceId }, lookups);
+      for (const position of positions) activityStore.add(position, owner);
+      if (traccarId !== null) recordTrail(positions);
+      return json(res, 200, { accepted: positions.length, received: reports.length });
     }
     // Location4Race del staff: mensajes con la dirección del equipo.
     if (url.pathname === '/api/l4r/messages' && req.method === 'POST') {

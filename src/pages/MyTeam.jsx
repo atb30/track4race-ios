@@ -12,6 +12,7 @@ import SensorManagerDialog from "@/components/gps/SensorManagerDialog";
 import PairedSensors, { isL4RDevice, usePairedSensors } from "@/components/gps/PairedSensors";
 import LogoutButton from "@/components/common/LogoutButton";
 import TeamLiveMap from "@/components/runners/TeamLiveMap";
+import CoverageBadge from "@/components/tracking/CoverageBadge";
 import RunnerFloatingCard from "@/components/navigation/RunnerFloatingCard";
 
 // «Mi equipo»: un usuario no administrador gestiona los corredores de los
@@ -224,6 +225,7 @@ export default function MyTeam() {
                           {r.is_active === false && <span className="rounded-full bg-[#F3F5F8] px-2 py-0.5 text-[11px] font-semibold text-[#5B6474]">{L('Inactivo', 'Inactive')}</span>}
                           {liveData && <span className={`rounded-full px-2 py-0.5 text-[11px] font-semibold ${liveData.is_online ? 'bg-[#E7F6EC] text-[#15803D]' : 'bg-[#FDECEC] text-[#B42318]'}`}>● {liveData.is_online ? L('En línea', 'Online') : 'Offline'}</span>}
                           {Number.isFinite(battery) && liveData?.battery_level !== null && <span className="text-xs tabular-nums text-[#5B6474]">🔋 {Math.round(battery)} %</span>}
+                          {liveData && <CoverageBadge runner={liveData} en={en} />}
                         </div>
                         <div className="mt-0.5 flex flex-wrap items-center gap-x-3 text-xs text-[#5B6474]">
                           <span className="font-mono" title={r.device_id}>{shortId(r.device_id)}</span>

@@ -47,6 +47,9 @@ export function sanitizeReport(input = {}) {
     platform: clampText(input.platform, 16),
     discovered: (Array.isArray(input.discovered) ? input.discovered : []).map(cleanSensor).filter(Boolean).slice(0, 40),
     paired: (Array.isArray(input.paired) ? input.paired : []).map(cleanSensor).filter(Boolean).slice(0, 10),
+    // Puntos guardados sin enviar (sin cobertura) y hora del más antiguo.
+    queued: cleanNumber(input.queued, 100000) ?? 0,
+    oldestQueued: cleanNumber(input.oldestQueued, 4102444800000),
     telemetry: {
       heartRate: cleanNumber(input.telemetry?.heartRate, 250),
       cadence: cleanNumber(input.telemetry?.cadence, 250),

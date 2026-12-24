@@ -8,6 +8,8 @@ import { useLiveRunners } from "@/lib/useLiveRunners";
 import { Button } from "@/components/ui/button";
 import { ArrowLeft, Users, RefreshCw, Search } from "lucide-react";
 import VectorMapView from "../components/navigation/VectorMapView";
+import LivePowerPanel from "@/components/tracking/LivePowerPanel";
+import CoverageBadge from "@/components/tracking/CoverageBadge";
 import { Badge } from "@/components/ui/badge";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Label } from "@/components/ui/label";
@@ -87,6 +89,7 @@ function RunnerList({ runners, onSelectRunner, selectedRunnerId, en }) {
                     {runner.heart_rate_bpm != null && <span className="tabular-nums">{Math.round(runner.heart_rate_bpm)} bpm</span>}
                     <Battery level={runner.battery_level} />
                   </span>
+                  <CoverageBadge runner={runner} en={en} className="mt-1" />
                 </span>
               </button>
             );
@@ -335,6 +338,14 @@ export default function CompanionTracking() {
             <Users className="h-4 w-4" />
             {en ? 'Show all' : 'Ver todos'}
           </button>
+          {selectedPoint && (
+            <LivePowerPanel
+              key={selectedPoint.id}
+              runner={listedRunners.find((r) => r.id === selectedPoint.id) || selectedPoint.runner}
+              en={en}
+              onClose={() => setSelectedPoint(null)}
+            />
+          )}
         </div>
       </main>
     </div>
